@@ -20,6 +20,8 @@ process MMSEQS_EASYSEARCH {
     script:
     def args = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
+    // Left to itself, MMseqs2 takes as much memory as the whole machine has
+    def memory = task.memory ? "--split-memory-limit ${(task.memory.toMega() * 0.8) as int}M" : ''
     """
     mmseqs easy-search \\
         query/* \\
@@ -27,6 +29,7 @@ process MMSEQS_EASYSEARCH {
         ${prefix}.m8 \\
         tmp \\
         --threads ${task.cpus} \\
+        ${memory} \\
         --format-output query,target,fident,alnlen,qcov,tcov,evalue,bits \\
         ${args}
 

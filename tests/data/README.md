@@ -34,9 +34,9 @@ Sample sheets:
 
 - `samplesheet_test.csv`: the four assemblies, `-profile test`, with the samples each was built
   from: `minigut1` is a co-assembly of s1 and s2, the others single-sample assemblies.
-- `reads_test.csv`: the four read libraries, `-profile test`. Each genome copy is reached a different
-  way: s1's reads land on `minigut1_bin_001` itself, s3's on its redundant copy `minigut1_mut_bin.1`,
-  and s2's on `minigut1_frag`, whose pieces are linked to `minigut1_bin_001`: all three add up into it.
+- `reads_test.csv`: the four read libraries, `-profile test`. s2's and s3's reads come from two other
+  copies of `minigut1_bin_001` (`minigut1_frag` and `minigut1_mut`), so they must all map on it; s1's
+  come from the whole of `minigut1`, so only a part does.
 - `reads_duplicate.csv`: one FastQ for two libraries, which must be refused.
 - `reads_rna_ont.csv`: an RNA library of ONT reads, which must be refused.
 - `samplesheet_nobins.csv`: assemblies only, no MAG at all.

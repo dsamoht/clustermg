@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "coverm_genome"
-description: Profile every MAG on its own contigs in every DNA library
+description: Depth of every final MAG in every DNA library
 keywords:
   - coverage
   - mag
@@ -27,7 +27,7 @@ input:
         pattern: "*.bam.bai"
   - mags:
       type: file
-      description: Every renamed MAG
+      description: The final MAGs
       pattern: "*.fa"
 output:
   stats:
@@ -36,7 +36,7 @@ output:
           description: Groovy Map, e.g. `[ id:'mags' ]`
       - "coverm_genome.tsv":
           type: file
-          description: Reads, mean, trimmed mean and covered fraction of every MAG
+          description: Mean, trimmed mean and covered fraction of every MAG
           pattern: "coverm_genome.tsv"
   versions:
     - "versions.yml":

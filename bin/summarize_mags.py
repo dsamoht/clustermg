@@ -10,6 +10,9 @@ passed is final.
 
 With mag_levels.tsv (written by mag_levels.py), every MAG that passed also gets its finer group
 and that group's representative; a MAG dereplicated alone is its own.
+
+The final MAGs are also written together in mag_catalog.fna, the catalog reads are mapped to; there
+is none without a final MAG.
 """
 
 import argparse
@@ -117,6 +120,11 @@ def main():
         sys.exit(f"error: no FASTA file for final MAGs: {', '.join(missing)}")
     for mag in sorted(final):
         shutil.copyfile(files[mag], os.path.join(args.final_dir, f"{mag}.fa"))
+    if final:
+        with open("mag_catalog.fna", "wb") as catalog:
+            for mag in sorted(final):
+                with open(files[mag], "rb") as fasta:
+                    shutil.copyfileobj(fasta, catalog)
 
 
 if __name__ == "__main__":

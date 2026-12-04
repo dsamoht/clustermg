@@ -58,51 +58,42 @@ nextflow_pipeline {
             assert mags.values().findAll { row -> row.status != 'low_quality' }
                 .every { row -> row.fine_cluster == '1_1.1' && row.fine_representative == 'minigut1_bin_001' }
 
-            // Every read library is mapped once, onto all the assemblies: each DNA read is counted
-            // on one contig only
-            def libraries = rows("$outputDir/coverage/libraries.tsv").collectEntries { row -> [ row.library, row ] }
+            // Who carries each gene: bin 001 for its own genes and those of its redundant copy, no MAG for
+            // the pieces of it that were never binned
+            assert clusters.findAll { row -> row.member_mag_status in [ 'final', 'redundant' ] }
+                .every { row -> row.final_mag == 'minigut1_bin_001' }
+            assert clusters.findAll { row -> row.member_assembly == 'minigut1_frag' }
+                .every { row -> !row.final_mag }
+
+            // The libraries are mapped on each catalog. s2 and s3 are reads of two other copies of
+            // bin 001, s1 of the whole assembly it comes from.
+            def libraries = rows("$outputDir/mapping/libraries.tsv").collectEntries { row -> [ row.library, row ] }
             assert libraries.keySet() == [ 's1_dna', 's1_rna', 's2_dna', 's3_dna' ] as Set
-            def contig_reads = rows("$outputDir/coverage/contig_dna_counts.tsv")
-                .groupBy { row -> row.library }
-                .collectEntries { library, counts -> [ library, counts.sum { row -> row.reads as long } ] }
-            assert [ 's1_dna', 's2_dna', 's3_dna' ].every { library -> contig_reads[library] == libraries[library].primary_mapped as long }
+            assert libraries.values().every { row -> (row.library_bases as long) > 0 && (row.mapped_genes as long) > 0 }
+            assert [ 's2_dna', 's3_dna' ].every { library -> (libraries[library].mapped_mags as long) > 140 }
+            assert (libraries.s1_dna.mapped_mags as long) < 100
+            assert rows("$outputDir/mags/mag_dna_abundance.tsv")
+                .every { row -> row.mag_id == 'minigut1_bin_001' && (row.trimmed_mean_per_gbp as double) > 0 }
+            assert rows("$outputDir/genes/gene_dna_abundance.tsv").collect { row -> row.library }.toSet() == [ 's1_dna', 's2_dna', 's3_dna' ] as Set
 
-            // Bin 001 holds the reads of its own contigs (s1), of its redundant copy (s3, simulated
-            // from minigut1_mut) and of the stretches of minigut1_frag linked to it (s2, simulated from
-            // that unbinned copy), though only s1 has reads on bin 001's own contigs
-            def links = rows("$outputDir/coverage/contig_links.tsv")
-            assert links.count { row -> row.contig.startsWith('minigut1_frag_') && row.mag_id == 'minigut1_bin_001' } > 50
-            def final_dna = rows("$outputDir/mags/final_mag_dna.tsv").collectEntries { row -> [ row.library, row.reads as long ] }
-            def own = rows("$outputDir/mags/mag_dna_profile.tsv")
-                .findAll { row -> row.mag_id == 'minigut1_bin_001' }
-                .collectEntries { row -> [ row.library, row.reads as long ] }
-            assert final_dna.s3_dna == libraries.s3_dna.primary_mapped as long && own.s3_dna == 0
-            assert final_dna.s2_dna == libraries.s2_dna.primary_mapped as long && own.s2_dna == 0
-            assert final_dna.s1_dna == own.s1_dna && own.s1_dna > 0
-
-            // DNA per catalog gene: the depth of its contigs over the gigabases of the library
-            assert [ 's1_dna', 's2_dna', 's3_dna' ].every { library -> (libraries[library].library_bases as long) > 0 }
-            def abundance = rows("$outputDir/genes/gene_dna_abundance.tsv")
-            assert abundance.collect { row -> row.library }.toSet() == [ 's1_dna', 's2_dna', 's3_dna' ] as Set
-            assert abundance.every { row -> (row.mean_per_gbp as double) >= 0 && (row.trimmed_mean_per_gbp as double) >= 0 }
-
-            // RNA: SortMeRNA removes the 500 simulated rRNA pairs before mapping, and bwa-mem2 maps
-            // the Illumina reads; reverse stranded, nearly every fragment left lands on a gene, and
-            // the catalog adds the copies up without losing or adding one (to featureCounts' rounding)
+            // RNA: SortMeRNA removes the 500 simulated rRNA pairs before mapping. Reverse stranded, nearly
+            // every fragment left lands on a catalog gene, and those of bin 001 on its genes as well; no
+            // fragment is lost or counted twice (to featureCounts' rounding).
             assert libraries.s1_rna.input_reads as long == 5000
             assert libraries.s1_rna.rrna_reads as long == 1000
-            def versions = path("$outputDir/pipeline_info/clustermg_software_versions.yml").text
-            assert versions.contains('BWAMEM2_MEM') && versions.contains('SORTMERNA')
-            def assigned = libraries.s1_rna.assigned as double
-            assert assigned >= 0.95 * (libraries.s1_rna.primary_reads as double) / 2
+            assert (libraries.s1_rna.assigned_genes as double) >= 0.95 * 2000
             def expression = rows("$outputDir/genes/gene_expression.tsv")
-            assert Math.abs(expression.sum { row -> row.reads as double } - assigned) < 1
+            assert Math.abs(expression.sum { row -> row.reads as double } - (libraries.s1_rna.assigned_genes as double)) < 1
             assert Math.abs(expression.sum { row -> row.tpm as double } - 1e6) < 1
+            def mag_expression = rows("$outputDir/mags/mag_gene_expression.tsv")
+            assert mag_expression.every { row -> row.mag_id == 'minigut1_bin_001' && status_of[row.gene] == 'final' }
+            assert Math.abs(mag_expression.sum { row -> row.reads as double } - (libraries.s1_rna.assigned_mags as double)) < 1
+            assert Math.abs(mag_expression.sum { row -> row.tpm as double } - 1e6) < 1
 
             // The database holds every table, and no link points nowhere
             def checks = rows("$outputDir/database/database_checks.tsv").collectEntries { row -> [ row.check, row.value as long ] }
             assert checks.findAll { check, _value -> check.startsWith('broken:') }.every { _check, value -> value == 0 }
-            assert [ 'rows:gene', 'rows:contig_dna_counts', 'rows:link_dna_counts', 'rows:gene_rna_counts' ].every { check -> checks[check] > 0 }
+            assert [ 'gene', 'mag_dna_profile', 'mag_gene_rna_counts', 'gene_dna_profile', 'gene_rna_counts' ].every { table -> checks["rows:$table".toString()] > 0 }
             assert path("$outputDir/database/clustermg.duckdb").exists()
         }
     }
@@ -156,12 +147,13 @@ nextflow_pipeline {
 
             assert workflow.success
 
-            // No MAG: the catalog is a plain MMseqs2 clustering of every gene, and the reads are
-            // counted on contigs and genes only
+            // No MAG: the catalog is a plain MMseqs2 clustering of every gene, and the reads are mapped
+            // on it only
             assert rows("$outputDir/mags/mags_summary.tsv").isEmpty()
-            assert rows("$outputDir/mags/final_mag_dna.tsv").isEmpty()
-            assert rows("$outputDir/coverage/contig_links.tsv").isEmpty()
-            assert rows("$outputDir/coverage/contig_dna_counts.tsv")
+            assert rows("$outputDir/mags/mag_dna_abundance.tsv").isEmpty()
+            assert rows("$outputDir/mags/mag_gene_expression.tsv").isEmpty()
+            assert rows("$outputDir/genes/gene_dna_abundance.tsv")
+            assert rows("$outputDir/genes/gene_expression.tsv")
             assert path("$outputDir/database/clustermg.duckdb").exists()
             assert !new File("$outputDir/mags/final").exists()
             def clusters = rows("$outputDir/genes/gene_clusters.tsv")

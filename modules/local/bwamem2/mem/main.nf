@@ -18,9 +18,11 @@ process BWAMEM2_MEM {
 
     script:
     // bwa-mem2 reports one primary alignment per read, placed at random (MAPQ 0) between
-    // identical copies, and no secondary ones
+    // identical copies
     def args = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
+    // ext.args2 is a samtools view filter: only the alignments that pass it are written
+    def filter = task.ext.args2 ? "| samtools view -u ${task.ext.args2} -" : ''
     // samtools sort takes up to 4 of the task's threads, and 40% of its memory split between them
     def sort_threads = Math.min(4, task.cpus as int)
     def sort_mem = task.memory ? "-m ${((task.memory.toMega() * 0.4) / sort_threads) as int}M" : ''
@@ -30,6 +32,7 @@ process BWAMEM2_MEM {
         -t ${task.cpus} \\
         ${index}/reference \\
         ${reads} \\
+        ${filter} \\
         | samtools sort \\
             -@ ${sort_threads} \\
             ${sort_mem} \\

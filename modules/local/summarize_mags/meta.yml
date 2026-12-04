@@ -54,6 +54,14 @@ output:
           type: file
           description: The final, dereplicated MAGs
           pattern: "*.fa"
+  catalog:
+    - - meta:
+          type: map
+          description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
+      - "mag_catalog.fna":
+          type: file
+          description: Every final MAG in one file, absent without a final MAG
+          pattern: "mag_catalog.fna"
   versions:
     - "versions.yml":
         type: file

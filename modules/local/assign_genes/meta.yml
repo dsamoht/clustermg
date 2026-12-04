@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "assign_genes"
-description: Assign every protein that matches a final-MAG representative to it, and set the rest aside
+description: Assign every gene that matches a final-MAG representative to it, and set the rest aside
 keywords:
   - genes
   - assignment
@@ -17,9 +17,9 @@ input:
   - - meta:
         type: map
         description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
-    - proteins:
+    - genes:
         type: file
-        description: Proteins outside the final MAGs, or `[]`
+        description: Genes outside the final MAGs, or `[]`
   - hits:
       type: file
       description: MMseqs2 hits against the final-MAG representatives, or `[]`
@@ -30,16 +30,16 @@ output:
           description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
       - "assigned.tsv":
           type: file
-          description: Representative and member of every assigned protein
+          description: Representative and member of every assigned gene
           pattern: "assigned.tsv"
   unassigned:
     - - meta:
           type: map
           description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
-      - "unassigned.faa":
+      - "unassigned.fna":
           type: file
-          description: Proteins left for de novo clustering
-          pattern: "unassigned.faa"
+          description: Genes left for de novo clustering
+          pattern: "unassigned.fna"
   versions:
     - "versions.yml":
         type: file

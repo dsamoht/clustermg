@@ -20,6 +20,8 @@ process BUILD_CATALOG {
     tuple val(meta), path("gene_catalog.fna")      , emit: fna
     tuple val(meta), path("gene_catalog.gff")      , emit: gff
     tuple val(meta), path("gene_clusters.tsv")     , emit: clusters
+    tuple val(meta), path("gene_catalog.saf")      , emit: gene_saf
+    tuple val(meta), path("mag_catalog.saf")       , emit: mag_saf
     tuple val(meta), path("gene_catalog_stats.tsv"), emit: stats
     path "versions.yml"                            , emit: versions
 

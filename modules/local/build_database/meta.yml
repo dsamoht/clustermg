@@ -51,7 +51,7 @@ input:
       pattern: "gene_catalog.fna"
   - counts:
       type: file
-      description: Tables of AGGREGATE_COUNTS and LINK_CONTIGS, `[]` without read libraries
+      description: Tables of AGGREGATE_COUNTS, `[]` without read libraries
       pattern: "*.tsv"
 output:
   database:

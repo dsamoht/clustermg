@@ -5,14 +5,16 @@
 clustermg takes metagenome assemblies and the MAGs binned from them, and returns:
 
 - **one dereplicated set of MAGs**, the best MAG of each genome across all the assemblies;
-- **one non-redundant gene catalog** (faa, fna, gff) of every gene of every assembly, in which a
-  gene of a final MAG is only ever represented by a gene of a final MAG;
-- with read libraries, **the reads of every library counted once**, on every contig and gene, and
-  added up into final MAGs and catalog genes (see [Read libraries](#read-libraries));
+- **one non-redundant gene catalog** (faa, fna, gff) of every gene of every assembly, binned or not,
+  in which a gene of a final MAG is only ever represented by a gene of a final MAG;
+- **who carries each gene**: its MAGs, and its contigs outside the MAGs (see
+  [Who carries a gene](#who-carries-a-gene));
+- with read libraries, **the abundance and the expression of every MAG and every gene** (see
+  [Read libraries](#read-libraries));
 - **one DuckDB database** holding all of it (see [The database](#the-database)).
 
-Single-sample assemblies and co-assemblies of the same samples can be given together: every genome
-and gene comes out once, and every duplicate is kept as a row that points to it.
+Single-sample assemblies and co-assemblies of the same samples can be given together, in any mix:
+every genome and every gene comes out once, and every duplicate is kept as a row that points to it.
 
 It reads the outputs of [mag-ont](https://github.com/dsamoht/mag-ont) as they are, and the bins of
 any other binner.
@@ -77,7 +79,7 @@ s1_rna,s1,rna,illumina,reads/s1_rna_R1.fastq.gz,reads/s1_rna_R2.fastq.gz,reverse
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `library`      | Library id, unique. Letters, digits, `.`, `_` and `-` only.                                                                       |
 | `sample`       | The sample the library comes from, as in the `samples` of the assemblies. A DNA and an RNA library of one sample share it.      |
-| `molecule`     | `dna`, counted on contigs and MAGs, or `rna`, counted on genes.                                                                   |
+| `molecule`     | `dna`, for the abundance of MAGs and genes, or `rna`, for their expression.                                                      |
 | `platform`     | `ont`, `pacbio` (taken as HiFi) or `illumina`. RNA must be `illumina`.                                                           |
 | `fastq_1`      | FastQ, gzipped or not.                                                                                                           |
 | `fastq_2`      | Mates of `fastq_1`, Illumina only.                                                                                               |
@@ -96,66 +98,64 @@ SortMeRNA's own (bacterial, archaeal and eukaryotic 16S/18S, 23S/28S, 5S and 5.8
 the run starts. `--skip_rrna_removal` maps the RNA as it is, for reads already filtered. clustermg
 does not look for rRNA genes on the contigs: no annotation is run.
 
-### One mapping per library, onto every assembly
+### One mapping per catalog
 
-Each library is mapped **once** onto the contigs of **all** the assemblies together: with bwa-mem2
-for Illumina reads, DNA and RNA alike (prokaryotic genes are not spliced), with minimap2 for long
-reads. A read lands on the copy it matches best, the strain's own where several assemblies hold
-one, and on one of them at random where the copies are identical. Each read sits on one copy only,
-so the copies of a genome or a gene add up without counting it twice:
+Every library is mapped twice, onto the final MAGs and onto the gene catalog, each time on its own:
 
-- **DNA** is counted on every contig: reads, aligned bases and bases at depth 1 or more
-  (`samtools bedcov`), from the primary alignment of each read only, so that a chimeric long read
-  is counted once. A final MAG holds its whole dRep cluster: the contigs of the final MAG and of
-  its `redundant` MAGs, plus the stretches of unbinned or low-quality contigs that align to one of
-  them at `--link_min_identity` over `--link_min_length` (a copy of the genome no bin held). Its
-  mean depth is the aligned bases of all of them over the final MAG's genome size.
-- **RNA** is counted on every gene with featureCounts, strand-aware: one count per fragment, split
-  between the genes it overlaps (an operon), so that a library's gene counts add up to its assigned
-  fragments. Each gene's count goes to its catalog representative; TPM is computed on the
-  representative's length.
+|                         | DNA                   | RNA                                                                              |
+| ----------------------- | --------------------- | -------------------------------------------------------------------------------- |
+| **on the final MAGs**   | depth of every MAG    | expression of every gene of every MAG: it tells **which MAG** turns a gene up or down |
+| **on the gene catalog** | depth of every gene   | expression of every gene, all its carriers together, unbinned contigs included   |
 
-Mapping each library separately onto every assembly it helped build would not do: the same read
-would be counted once per assembly, by a factor that changes from gene to gene. mag-ont's binning
-BAMs are such mappings, which is why the reads are mapped again here.
+Both count the same reads: never add them up.
 
-What one mapping onto every assembly cannot do:
+- **Depth** is CoverM's mean and trimmed mean, given as they are and per gigabase of library
+  (`_per_gbp`), to compare libraries.
+- **Expression** is counted with featureCounts, strand-aware: one count per fragment, split between
+  the genes it overlaps (an operon). On the MAGs, TPM is computed among the genes of each MAG, so
+  that a MAG that grows does not look like one that turns all its genes up.
+- **On the MAGs, a read counts only if it is close enough.** The reads of an organism without a MAG
+  also land on the MAG of a relative. Reads less than `--read_min_identity` identical to the MAG
+  (95%) are left out, and so are Illumina reads that align on less than 75% of their length. ONT
+  reads have their own threshold, `--read_min_identity_ont` (93%): lower it if your reads are less
+  accurate than about 98%, or the depth of the MAGs will be too low.
 
-- **Tell identical copies apart.** Where two assemblies hold the same sequence, the read is placed
-  on one at random: the counts of each version only mean something where the versions differ. The
-  sums are not affected.
-- **Keep strains apart in the sums.** A final MAG adds up every strain of its 95% cluster, a finer
-  group every strain of its 98% group. The strain detail stays in the counts of each copy.
-- **Give a whole cluster a trimmed mean or a covered fraction.** Those are computed per MAG, on its
-  own contigs (CoverM); a final MAG's reads and mean depth cover its whole cluster.
-- **Count a genome no assembly holds.** Its reads stay unmapped.
+Illumina reads are mapped with bwa-mem2, long reads with minimap2. What the mappings cannot tell:
 
-The reference holds every assembly, so it is larger than the unique content of the run: about two
-to three times with single-sample assemblies and co-assemblies of the same samples. Plan the memory
-of the indexes accordingly:
+- **Strains.** A final MAG stands for its whole species (`--mag_ani`), and a catalog gene for every
+  copy of its cluster.
+- **Identical copies.** Two MAGs whose copies of a gene are the same share its reads at random.
+- **Relatives without a MAG.** A part of their RNA still counts on the MAG: conserved genes are
+  alike over the length of a short read.
 
-- **bwa-mem2** needs 28 bytes per base to index the reference, about 140 GB for 5 Gb of contigs;
-  the task asks for that much, within `process.resourceLimits`.
-- **minimap2** indexes a reference larger than its batch size (`-I`, 8 GB) in parts, and merges
-  the parts back at mapping.
+bwa-mem2 needs 28 bytes of memory per base to index a catalog, about 130 GB for 5 million genes. The
+task asks for that much, within `process.resourceLimits`.
+
+## Who carries a gene
+
+`genes/gene_clusters.tsv` has every gene of every assembly. The rows of a catalog gene, its
+`representative`, say who carries it: `final_mag` is the final MAG. It is empty when the contig is outside
+the MAGs (unbinned, or in a MAG that failed the quality filter): `member_assembly` and `member_contig` say
+where it is.
+
+In the database: `SELECT * FROM gene_carrier WHERE gene_id = '<gene>'`.
 
 ## The database
 
 `database/clustermg.duckdb` holds every result, each fact once:
 
 - **tables**: `assembly`, `sample`, `assembly_sample`, `library`, `contig`, `mag`, `gene`,
-  `catalog_sequence`, `contig_link`, and the raw counts `contig_dna_counts`, `link_dna_counts`,
-  `mag_dna_profile`, `contig_dna_profile` and `gene_rna_counts`;
-- **views**, everything that is derived: `final_mag`, `catalog_gene`, `gene_context` (gene →
-  contig → assembly → MAG → finer group → final MAG), `final_mag_dna`, `fine_group_dna`,
-  `gene_expression`, `mag_expression`, `gene_dna_depth` (raw depth: aligned bases over contig
-  length), `gene_dna_abundance` (CoverM mean and trimmed mean of the contigs, per Gbp of library),
-  `expression_ratio` (RNA TPM over the DNA depth of the same sample) and `library_capture` (share of each DNA library on the final MAGs).
+  `catalog_sequence`, and the raw counts, on the final MAGs (`mag_dna_profile`, `mag_gene_rna_counts`) and
+  on the gene catalog (`gene_dna_profile`, `gene_rna_counts`);
+- **views**, everything that is derived: `final_mag`, `catalog_gene`, `gene_context` (gene → contig →
+  assembly → MAG → final MAG), `gene_carrier` (who carries each catalog gene), `mag_dna_abundance`,
+  `mag_gene_expression`, `gene_dna_abundance`, `gene_dna_depth`, `gene_expression` and
+  `expression_ratio` (RNA TPM over the DNA depth of the same sample).
 
-clustermg does no annotation. Annotations made outside it (GTDB-Tk on the final MAGs, functions on
-the catalog representatives) join on the same ids: annotate the catalog once, and
-`gene.representative` carries it to every gene, contig and MAG. `database/parquet/` holds every table as Parquet, with `schema.sql` and `load.sql` to
-rebuild the database in DuckDB.
+clustermg does no functional annotation. Annotations made outside it (GTDB-Tk on the final MAGs,
+functions on the catalog representatives) join on the same ids: annotate the catalog once, and
+`gene.representative` carries it to every gene, contig and MAG. `database/parquet/` holds every table
+as Parquet, with `schema.sql` and `load.sql` to rebuild the database in DuckDB.
 
 ## What the pipeline does
 
@@ -177,7 +177,10 @@ rebuild the database in DuckDB.
    3. the genes no final-MAG representative took are clustered among themselves.
 
    The catalog holds the representative of every cluster. The same thresholds, `--gene_min_seq_id`
-   and `--gene_coverage`, apply to every step.
+   and `--gene_coverage`, apply to every step. Genes are compared on their nucleotides: reads are
+   mapped onto the representatives, and two genes can make the same protein with DNA too different for
+   the reads of one to map onto the other.
+4. **Read mapping**, with `--reads`. See [One mapping per catalog](#one-mapping-per-catalog).
 
 ### The forcing rule
 
@@ -253,15 +256,15 @@ Restart a previous run, reusing the tasks whose inputs have not changed.
 | `--mag_min_completeness`  | `50`    | Minimum CheckM2 completeness (%) of a final MAG.                                                                                 |
 | `--mag_max_contamination` | `10`    | Maximum CheckM2 contamination (%) of a final MAG.                                                                                |
 | `--mag_min_length`        | `50000` | Minimum genome size (bp) of a final MAG (dRep `-l`).                                                                             |
-| `--gene_min_seq_id`       | `0.95`  | Minimum amino acid identity between a gene and its representative (MMseqs2 `--min-seq-id`).                                      |
+| `--gene_min_seq_id`       | `0.95`  | Minimum nucleotide identity between a gene and its representative (MMseqs2 `--min-seq-id`).                                      |
 | `--gene_coverage`         | `0.9`   | Minimum alignment coverage (MMseqs2 `-c`), of the sequence `--gene_cov_mode` names.                                              |
 | `--gene_cov_mode`         | `1`     | `1`: the member must be covered by its representative, so fragments join full-length genes. `0`: both sequences. `2`: the representative. |
 | `--reads`                 | —       | Sheet of read libraries, see [Read libraries](#read-libraries).                                                                  |
+| `--read_min_identity`     | `0.95`  | Minimum identity of an Illumina or PacBio read to the final MAG it is mapped on, for it to count.                                |
+| `--read_min_identity_ont` | `0.93`  | The same for ONT reads.                                                                                                          |
 | `--ribo_database_manifest` | SortMeRNA's databases | rRNA databases the RNA reads are filtered against, one FASTA path or URL per line. See [rRNA removal](#rrna-removal). |
 | `--skip_rrna_removal`     | `false` | Map the RNA libraries without removing their rRNA reads.                                                                         |
-| `--link_min_identity`     | `0.98`  | Minimum identity of a stretch of an unbinned or low-quality contig to count as part of the MAG it aligns to.                    |
-| `--link_min_length`       | `500`   | Minimum length (bp) of such a stretch.                                                                                           |
-| `--save_bams`             | `false` | Publish the BAM of every library.                                                                                                |
+| `--save_bams`             | `false` | Publish the BAMs of every library, on the final MAGs and on the gene catalog.                                                     |
 
 The MAG thresholds are applied by clustermg before dRep and given to dRep as well, so that the
 statuses of `mags_summary.tsv` and dRep agree.

@@ -1,0 +1,59 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/subworkflows/yaml-schema.json
+name: "map_reads"
+description: Map every read library onto one catalog, and count the RNA on its genes
+keywords:
+  - mapping
+  - reads
+  - catalog
+  - expression
+components:
+  - bwamem2/index
+  - bwamem2/mem
+  - minimap2/align
+  - minimap2/index
+  - samtools/stats
+  - subread/featurecounts
+input:
+  - ch_reads:
+      type: list
+      description: |
+        Channel of `[ meta, [ fastq ] ]`, one entry per read library, with the library id,
+        sample, molecule, platform, strandedness and `single_end` in meta.
+  - ch_catalog:
+      type: file
+      description: |
+        Channel of `[ meta, fasta ]`, the sequences to map onto. Nothing runs when it is empty.
+      pattern: "*.fna"
+  - ch_saf:
+      type: file
+      description: |
+        Channel of `[ meta, saf ]`, the genes of the catalog, for featureCounts.
+      pattern: "*.saf"
+output:
+  - bams:
+      type: list
+      description: |
+        Channel of `[ meta, bam, bai ]`, one entry per read library.
+  - dna_bams:
+      type: list
+      description: |
+        Channel of `[ [ bam ], [ bai ] ]`, the DNA libraries together. Empty without one.
+  - stats:
+      type: file
+      description: |
+        Channel of `[ meta, stats.txt ]`, the samtools stats of every read library.
+      pattern: "*.stats.txt"
+  - counts:
+      type: list
+      description: |
+        Channel of `[ meta, featureCounts.tsv, featureCounts.tsv.summary ]`, one entry per RNA library.
+  - versions:
+      type: file
+      description: |
+        File containing software versions
+      pattern: "versions.yml"
+authors:
+  - "@dsamoht"
+maintainers:
+  - "@dsamoht"

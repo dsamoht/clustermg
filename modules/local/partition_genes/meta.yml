@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "partition_genes"
-description: Split the proteins of an assembly between the final MAGs and the rest
+description: Split the genes of an assembly between the final MAGs and the rest
 keywords:
   - genes
   - mag
@@ -17,9 +17,9 @@ input:
   - - meta:
         type: map
         description: Groovy Map containing the assembly name, e.g. `[ id:'sample1' ]`
-    - faa:
+    - fna:
         type: file
-        description: Proteins predicted on the assembly
+        description: Gene nucleotide sequences predicted on the assembly
   - final_contig2mag:
       type: file
       description: Contigs of the final MAGs
@@ -28,18 +28,18 @@ output:
     - - meta:
           type: map
           description: Groovy Map containing the assembly name, e.g. `[ id:'sample1' ]`
-      - "*.mag_genes.faa":
+      - "*.mag_genes.fna":
           type: file
-          description: Proteins predicted on final-MAG contigs
-          pattern: "*.mag_genes.faa"
+          description: Genes predicted on final-MAG contigs
+          pattern: "*.mag_genes.fna"
   other_genes:
     - - meta:
           type: map
           description: Groovy Map containing the assembly name, e.g. `[ id:'sample1' ]`
-      - "*.other_genes.faa":
+      - "*.other_genes.fna":
           type: file
-          description: Every other protein of the assembly
-          pattern: "*.other_genes.faa"
+          description: Every other gene of the assembly
+          pattern: "*.other_genes.fna"
   versions:
     - "versions.yml":
         type: file

@@ -8,19 +8,19 @@ process PARTITION_GENES {
     container "docker.io/dsamoht/bio-utils@sha256:f0cad0d32d8d8fac7bb971736f158200cf19b4817dd796bd9d76240a054bacf2"
 
     input:
-    tuple val(meta), path(faa)
+    tuple val(meta), path(fna)
     path(final_contig2mag)
 
     output:
-    tuple val(meta), path("*.mag_genes.faa")  , emit: mag_genes
-    tuple val(meta), path("*.other_genes.faa"), emit: other_genes
+    tuple val(meta), path("*.mag_genes.fna")  , emit: mag_genes
+    tuple val(meta), path("*.other_genes.fna"), emit: other_genes
     path "versions.yml"                       , emit: versions
 
     script:
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
     partition_genes.py \\
-        --faa ${faa} \\
+        --fna ${fna} \\
         --final-contig2mag ${final_contig2mag} \\
         --prefix ${prefix}
 

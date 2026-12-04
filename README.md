@@ -32,8 +32,9 @@ Inputs :
 
 clustermg build: 
 - one final set of MAGs, dereplicated with dRep after a CheckM2 quality filter;
-- one gene catalog of every gene of every assembly, dereplicated with MMseqs2, in which the genes of the final MAGs are only ever represented by a final MAG gene;
-- (optional) features (MAGs, genes) abundance/expression level matrices when reads libraries are provided; 
+- one gene catalog of every gene of every assembly, binned or not, dereplicated with MMseqs2, in which the genes of the final MAGs are only ever represented by a final MAG gene;
+- who carries each gene: its MAGs, and its contigs outside the MAGs;
+- (optional) features (MAGs, genes) abundance/expression level matrices when reads libraries are provided: every library is mapped on the MAGs and on the gene catalog, separately; 
 - (experimental) one DuckDB database and a local application to ease results exploration.
 
 ## pipeline overview
@@ -53,35 +54,25 @@ flowchart LR
     end
 
     subgraph READ_MAPPING
-        PREPARE_REFERENCE["PREPARE_REFERENCE<br/>all contigs"] --> MINIMAP2_ALIGN_CONTIGS["MINIMAP2_ALIGN_CONTIGS<br/>unbinned vs MAG contigs"] --> LINK_CONTIGS
         SORTMERNA["SORTMERNA<br/>remove rRNA"]
-        subgraph map ["map each library once, onto all assemblies"]
-            BWAMEM2_MEM["BWAMEM2_MEM<br/>Illumina"]
-            MINIMAP2_ALIGN["MINIMAP2_ALIGN<br/>ONT, PacBio"]
-        end
-        subgraph count ["count"]
-            SAMTOOLS_FLAGSTAT["SAMTOOLS_FLAGSTAT<br/>reads"]
-            SAMTOOLS_BEDCOV["SAMTOOLS_BEDCOV<br/>DNA on contigs"]
-            COVERM_GENOME["COVERM_GENOME<br/>DNA on MAGs"]
-            COVERM_CONTIG["COVERM_CONTIG<br/>DNA on contigs → genes"]
-            SAMTOOLS_STATS["SAMTOOLS_STATS<br/>DNA library bases"]
-            SUBREAD_FEATURECOUNTS["SUBREAD_FEATURECOUNTS<br/>RNA on genes"]
-        end
-        PREPARE_REFERENCE --> map
-        SORTMERNA --> BWAMEM2_MEM
-        map --> count
-        LINK_CONTIGS --> SAMTOOLS_BEDCOV
-        count --> AGGREGATE_COUNTS["AGGREGATE_COUNTS<br/>sum per cluster"]
+        MAP_READS_MAGS["MAP_READS_MAGS<br/>map onto the final MAGs,<br/>count RNA"]
+        MAP_READS_GENES["MAP_READS_GENES<br/>map onto the gene catalog,<br/>count RNA"]
+        COVERM_GENOME["COVERM_GENOME<br/>DNA on MAGs"]
+        COVERM_CONTIG["COVERM_CONTIG<br/>DNA on genes"]
+        SORTMERNA --> MAP_READS_MAGS
+        SORTMERNA --> MAP_READS_GENES
+        MAP_READS_MAGS --> COVERM_GENOME --> AGGREGATE_COUNTS["AGGREGATE_COUNTS<br/>abundance, expression"]
+        MAP_READS_GENES --> COVERM_CONTIG --> AGGREGATE_COUNTS
     end
 
     PREPARE_ASSEMBLY --> FILTER_MAGS
     PYRODIGAL --> MMSEQS_EASYCLUSTER_MAG
     SUMMARIZE_MAGS --> MMSEQS_EASYCLUSTER_MAG
-    PYRODIGAL --> PREPARE_REFERENCE
-    SUMMARIZE_MAGS --> PREPARE_REFERENCE
-    reads -. DNA .-> map
+    SUMMARIZE_MAGS --> MAP_READS_MAGS
+    BUILD_CATALOG --> MAP_READS_GENES
+    reads -. DNA .-> MAP_READS_MAGS
+    reads -. DNA .-> MAP_READS_GENES
     reads -. RNA .-> SORTMERNA
-    BUILD_CATALOG --> AGGREGATE_COUNTS
     BUILD_CATALOG --> BUILD_DATABASE
     AGGREGATE_COUNTS --> BUILD_DATABASE
     BUILD_DATABASE --> db[("clustermg.duckdb")]
@@ -95,4 +86,5 @@ flowchart LR
 ## documentation
 
 Full documentation: [usage](./docs/usage.md).  
-Pipeline outputs: [output](./docs/output.md).
+Pipeline outputs: [output](./docs/output.md).  
+Why two catalogs, with pros and cons: [design](./docs/design.md).

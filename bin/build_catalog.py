@@ -5,8 +5,14 @@
     mag_assigned  other genes absorbed by a final-MAG representative
     de_novo       the remaining genes clustered among themselves
 
-The catalog holds one gene per cluster, its representative. The run stops here, before any
-catalog file is published, if the clusters break any of these rules:
+The catalog holds one gene per cluster, its representative. gene_clusters.tsv has every gene of
+every assembly, and says who carries it: `final_mag`, the final MAG of its dRep cluster, empty for a contig
+outside the MAGs.
+
+The genes of the two catalogs are also written as SAF, for featureCounts: a catalog gene is a sequence
+of its own (gene_catalog.saf), a gene of a final MAG is on its contig (mag_catalog.saf).
+
+The run stops here, before any catalog file is published, if the clusters break any of these rules:
 
     - every gene id is unique across the assemblies
     - every gene is the member of exactly one cluster
@@ -86,22 +92,30 @@ def write_records(paths, keep, output):
     return written
 
 
-def write_gff(paths, keep, output):
+def write_coordinates(paths, reps, in_final_mag):
+    """the representatives as GFF, and the genes of both catalogs as SAF; return the number of representatives"""
     written = 0
-    with open(output, "w") as out:
-        out.write("##gff-version 3\n")
+    with open("gene_catalog.gff", "w") as gff, open("gene_catalog.saf", "w") as gene_saf, \
+            open("mag_catalog.saf", "w") as mag_saf:
+        gff.write("##gff-version 3\n")
+        for saf in (gene_saf, mag_saf):
+            saf.write("GeneID\tChr\tStart\tEnd\tStrand\n")
         for path in sorted(paths):
             with open(path) as handle:
                 for line in handle:
                     if line.startswith("#") or not line.strip():
                         continue
-                    attributes = line.rstrip("\n").split("\t")[8]
-                    gene = next((a[3:] for a in attributes.split(";") if a.startswith("ID=")), None)
+                    fields = line.rstrip("\n").split("\t")
+                    gene = next((a[3:] for a in fields[8].split(";") if a.startswith("ID=")), None)
                     if gene is None:
                         sys.exit(f"error: a feature of {os.path.basename(path)} has no ID attribute: {line.strip()}")
-                    if gene in keep:
-                        out.write(line)
+                    contig, start, end, strand = fields[0], int(fields[3]), int(fields[4]), fields[6]
+                    if gene in reps:
+                        gff.write(line)
+                        gene_saf.write(f"{gene}\t{gene}\t1\t{end - start + 1}\t+\n")
                         written += 1
+                    if in_final_mag(gene):
+                        mag_saf.write(f"{gene}\t{contig}\t{start}\t{end}\t{strand}\n")
     return written
 
 
@@ -114,14 +128,18 @@ def main():
             for row in csv.DictReader(handle, delimiter="\t"):
                 mag_of_contig[row["contig"]] = row["mag_id"]
     with open(args.mags_summary) as handle:
-        status_of_mag = {row["mag_id"]: row["status"] for row in csv.DictReader(handle, delimiter="\t")}
+        mags = {row["mag_id"]: row for row in csv.DictReader(handle, delimiter="\t")}
 
     def mag_of(gene):
         return mag_of_contig.get(contig_of(gene), "")
 
     def status_of(gene):
         mag = mag_of(gene)
-        return status_of_mag[mag] if mag else "unbinned"
+        return mags[mag]["status"] if mag else "unbinned"
+
+    def final_mag_of(gene):
+        mag = mag_of(gene)
+        return mags[mag]["representative"] if mag else ""
 
     assembly_of = read_genes(args.faa)
     rep_of, step_of = read_clusters(assembly_of, [
@@ -144,21 +162,22 @@ def main():
                  f"e.g. '{gene}' by '{rep_of[gene]}' ({status_of(rep_of[gene])})")
 
     with open("gene_clusters.tsv", "w") as out:
-        out.write("representative\tmember\tmember_assembly\tmember_contig\tmember_mag\tmember_mag_status\tstep\n")
+        out.write("representative\tmember\tmember_assembly\tmember_contig\tmember_mag\tmember_mag_status\t"
+                  "final_mag\tstep\n")
         for gene, assembly in assembly_of.items():
             out.write("\t".join([rep_of[gene], gene, assembly, contig_of(gene), mag_of(gene),
-                                 status_of(gene), step_of[gene]]) + "\n")
+                                 status_of(gene), final_mag_of(gene), step_of[gene]]) + "\n")
 
     counts = {
         "faa": write_records(args.faa, reps, "gene_catalog.faa"),
         "fna": write_records(args.fna, reps, "gene_catalog.fna"),
-        "gff": write_gff(args.gff, reps, "gene_catalog.gff"),
+        "gff": write_coordinates(args.gff, reps, lambda gene: status_of(gene) == "final"),
     }
     wrong = {kind: n for kind, n in counts.items() if n != len(reps)}
     if wrong:
         sys.exit(f"error: the catalog has {len(reps)} representatives, but wrote {wrong}")
 
-    final_contigs = {contig for contig, mag in mag_of_contig.items() if status_of_mag[mag] == "final"}
+    final_contigs = {contig for contig, mag in mag_of_contig.items() if mags[mag]["status"] == "final"}
     stats = [
         ("genes", len(assembly_of)),
         ("final_mag_genes", sum(status_of(g) == "final" for g in assembly_of)),

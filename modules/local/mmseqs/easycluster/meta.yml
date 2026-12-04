@@ -1,10 +1,10 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "mmseqs_easycluster"
-description: Cluster proteins with MMseqs2 easy-cluster
+description: Cluster sequences with MMseqs2 easy-cluster
 keywords:
   - clustering
-  - proteins
+  - genes
   - mmseqs2
 tools:
   - "mmseqs2":
@@ -17,9 +17,9 @@ input:
   - - meta:
         type: map
         description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
-    - proteins:
+    - sequences:
         type: file
-        description: Proteins in FASTA format, one or several files
+        description: Sequences in FASTA format, one or several files
 output:
   clusters:
     - - meta:
@@ -27,7 +27,7 @@ output:
           description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
       - "*_cluster.tsv":
           type: file
-          description: Representative and member of every clustered protein
+          description: Representative and member of every clustered sequence
           pattern: "*_cluster.tsv"
   rep_seq:
     - - meta:

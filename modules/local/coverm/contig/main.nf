@@ -17,8 +17,7 @@ process COVERM_CONTIG {
     path "versions.yml"                       , emit: versions
 
     script:
-    // Every contig of the reference, in every DNA library: the depth its genes are given. A
-    // column is named after its BAM, <library> Mean and <library> Trimmed Mean.
+    // A column is named after its BAM: <library> Mean and <library> Trimmed Mean
     def args = task.ext.args ?: ''
     """
     coverm contig \\

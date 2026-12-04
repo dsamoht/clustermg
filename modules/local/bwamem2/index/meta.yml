@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "bwamem2_index"
-description: Index the mapping reference for the Illumina libraries
+description: Index a catalog for the Illumina libraries
 keywords:
   - index
   - alignment
@@ -16,16 +16,16 @@ tools:
 input:
   - - meta:
         type: map
-        description: Groovy Map, e.g. `[ id:'reference' ]`
+        description: Groovy Map, e.g. `[ id:'gene_catalog' ]`
     - reference:
         type: file
-        description: Every contig of every assembly
+        description: Sequences of the catalog
         pattern: "*.fa"
 output:
   index:
     - - meta:
           type: map
-          description: Groovy Map, e.g. `[ id:'reference' ]`
+          description: Groovy Map, e.g. `[ id:'gene_catalog' ]`
       - "bwa_index":
           type: directory
           description: bwa-mem2 index, prefix `reference`

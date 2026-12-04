@@ -17,6 +17,7 @@ process SUMMARIZE_MAGS {
     tuple val(meta), path("mags_summary.tsv")                , emit: summary
     tuple val(meta), path("final_contig2mag.tsv")            , emit: final_contig2mag
     tuple val(meta), path("*.fa", arity: '0..*')             , emit: final_mags
+    tuple val(meta), path("mag_catalog.fna")                 , emit: catalog, optional: true
     path "versions.yml"                                      , emit: versions
 
     script:

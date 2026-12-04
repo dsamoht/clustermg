@@ -9,58 +9,44 @@ process AGGREGATE_COUNTS {
 
     input:
     tuple val(meta), path(library_sheet)
-    path(flagstats, stageAs: 'flagstat/*')
-    path(bedcovs, stageAs: 'bedcov/*')
-    path(stats, stageAs: 'stats/*')
-    path(coverm_contig, stageAs: 'coverm_contig/*')
-    path(featurecounts, stageAs: 'featurecounts/*')
-    path(sortmerna_logs, stageAs: 'sortmerna/*')
-    path(coverm, stageAs: 'coverm_genome/*')
-    path(contig_links)
-    path(contig2mag, stageAs: 'contig2mag/*')
-    path(mags_summary)
     path(gene_clusters)
-    path(saf)
+    path(sortmerna_logs, stageAs: 'sortmerna/*')
+    path(mag_stats, stageAs: 'mag/stats/*')
+    path(mag_coverm, stageAs: 'mag/*')
+    path(mag_featurecounts, stageAs: 'mag/featurecounts/*')
+    path(gene_stats, stageAs: 'gene/stats/*')
+    path(gene_coverm, stageAs: 'gene/*')
+    path(gene_featurecounts, stageAs: 'gene/featurecounts/*')
 
     output:
-    tuple val(meta), path("libraries.tsv")        , emit: libraries
-    tuple val(meta), path("contig_dna_counts.tsv"), emit: contig_dna_counts
-    tuple val(meta), path("link_dna_counts.tsv")  , emit: link_dna_counts
-    tuple val(meta), path("mag_dna_profile.tsv")  , emit: mag_dna_profile
-    tuple val(meta), path("contig_dna_profile.tsv"), emit: contig_dna_profile
-    tuple val(meta), path("gene_dna_abundance.tsv"), emit: gene_dna_abundance
-    tuple val(meta), path("final_mag_dna.tsv")    , emit: final_mag_dna
-    tuple val(meta), path("fine_group_dna.tsv")   , emit: fine_group_dna
-    tuple val(meta), path("gene_rna_counts.tsv")  , emit: gene_rna_counts
-    tuple val(meta), path("gene_expression.tsv")  , emit: gene_expression
-    path "versions.yml"                           , emit: versions
+    tuple val(meta), path("libraries.tsv")          , emit: libraries
+    tuple val(meta), path("mag_dna_abundance.tsv")  , emit: mag_dna_abundance
+    tuple val(meta), path("mag_gene_expression.tsv"), emit: mag_gene_expression
+    tuple val(meta), path("gene_dna_abundance.tsv") , emit: gene_dna_abundance
+    tuple val(meta), path("gene_expression.tsv")    , emit: gene_expression
+    path "versions.yml"                             , emit: versions
 
     script:
-    // DNA libraries come with bedcov tables and RNA libraries with featureCounts tables, so
-    // either list is empty when the run has no library of that molecule; so is `coverm`
-    // without a MAG
-    def bedcov_args = bedcovs ? '--bedcov bedcov/*' : ''
-    def stats_args = stats ? '--stats stats/*' : ''
-    def coverm_contig_args = coverm_contig ? "--coverm-contig ${coverm_contig}" : ''
-    def featurecounts_args = featurecounts ? '--featurecounts featurecounts/*.featureCounts.tsv' : ''
-    def coverm_args = coverm ? "--coverm ${coverm}" : ''
-    // and without rRNA removal, there is no SortMeRNA log
+    // Only the gene catalog's `stats` are always there: CoverM needs a DNA library, featureCounts an
+    // RNA library, the SortMeRNA logs the rRNA removal, and the MAG catalog a final MAG
     def sortmerna_args = sortmerna_logs ? '--sortmerna-log sortmerna/*' : ''
+    def mag_args = [
+        mag_stats         ? '--mag-stats mag/stats/*' : '',
+        mag_coverm        ? "--mag-coverm ${mag_coverm}" : '',
+        mag_featurecounts ? '--mag-featurecounts mag/featurecounts/*.featureCounts.tsv' : '',
+    ].join(' ')
+    def gene_args = [
+        gene_coverm        ? "--gene-coverm ${gene_coverm}" : '',
+        gene_featurecounts ? '--gene-featurecounts gene/featurecounts/*.featureCounts.tsv' : '',
+    ].join(' ')
     """
     aggregate_counts.py \\
         --libraries ${library_sheet} \\
-        --flagstat flagstat/* \\
-        ${bedcov_args} \\
-        ${stats_args} \\
-        ${coverm_contig_args} \\
-        ${featurecounts_args} \\
-        ${coverm_args} \\
-        ${sortmerna_args} \\
-        --contig-links ${contig_links} \\
-        --contig2mag contig2mag/* \\
-        --mags-summary ${mags_summary} \\
         --gene-clusters ${gene_clusters} \\
-        --saf ${saf}
+        ${sortmerna_args} \\
+        ${mag_args} \\
+        --gene-stats gene/stats/* \\
+        ${gene_args}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

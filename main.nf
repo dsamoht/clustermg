@@ -129,15 +129,15 @@ workflow CLUSTERMG {
     ch_versions = ch_versions.mix(GENE_CATALOG.out.versions)
 
     //
-    // SUBWORKFLOW: map every read library once onto all the assemblies, and count it
+    // SUBWORKFLOW: map every read library onto the final MAGs and onto the gene catalog, and count it
     //
     READ_MAPPING(
         ch_reads,
-        PREPARE_ASSEMBLY.out.contigs,
-        ch_genes.gff,
-        PREPARE_ASSEMBLY.out.contig2mag,
-        PREPARE_ASSEMBLY.out.mags,
-        MAG_DEREPLICATION.out.summary,
+        MAG_DEREPLICATION.out.catalog,
+        GENE_CATALOG.out.mag_saf,
+        MAG_DEREPLICATION.out.final_mags,
+        GENE_CATALOG.out.fna,
+        GENE_CATALOG.out.gene_saf,
         GENE_CATALOG.out.clusters,
         ch_rrna
     )
@@ -155,7 +155,10 @@ workflow CLUSTERMG {
         GENE_CATALOG.out.clusters.map { _meta, clusters -> clusters },
         GENE_CATALOG.out.faa.map { _meta, faa -> faa },
         GENE_CATALOG.out.fna.map { _meta, fna -> fna },
-        READ_MAPPING.out.database_tables
+        READ_MAPPING.out.libraries
+            .mix(READ_MAPPING.out.mag_counts, READ_MAPPING.out.gene_counts)
+            .map { _meta, table -> table }
+            .toSortedList { a, b -> a.name <=> b.name }
     )
     ch_versions = ch_versions.mix(BUILD_DATABASE.out.versions)
 
@@ -187,12 +190,11 @@ workflow CLUSTERMG {
     gene_clusters    = GENE_CATALOG.out.clusters
     catalog_stats    = GENE_CATALOG.out.stats
     contig2mag       = PREPARE_ASSEMBLY.out.contig2mag
-    contig_links     = READ_MAPPING.out.contig_links
     libraries        = READ_MAPPING.out.libraries
-    contig_counts    = READ_MAPPING.out.contig_dna_counts.mix(READ_MAPPING.out.link_dna_counts, READ_MAPPING.out.contig_dna_profile)
-    mag_counts       = READ_MAPPING.out.mag_dna_profile.mix(READ_MAPPING.out.final_mag_dna, READ_MAPPING.out.fine_group_dna)
-    gene_counts      = READ_MAPPING.out.gene_rna_counts.mix(READ_MAPPING.out.gene_expression, READ_MAPPING.out.gene_dna_abundance)
-    bams             = params.save_bams ? READ_MAPPING.out.bams : channel.empty()
+    mag_counts       = READ_MAPPING.out.mag_counts
+    gene_counts      = READ_MAPPING.out.gene_counts
+    mag_bams         = params.save_bams ? READ_MAPPING.out.mag_bams : channel.empty()
+    gene_bams        = params.save_bams ? READ_MAPPING.out.gene_bams : channel.empty()
     database         = BUILD_DATABASE.out.database.mix(BUILD_DATABASE.out.parquet, BUILD_DATABASE.out.checks)
 }
 
@@ -244,12 +246,11 @@ workflow {
     gene_clusters    = CLUSTERMG.out.gene_clusters
     catalog_stats    = CLUSTERMG.out.catalog_stats
     contig2mag       = CLUSTERMG.out.contig2mag
-    contig_links     = CLUSTERMG.out.contig_links
     libraries        = CLUSTERMG.out.libraries
-    contig_counts    = CLUSTERMG.out.contig_counts
     mag_counts       = CLUSTERMG.out.mag_counts
     gene_counts      = CLUSTERMG.out.gene_counts
-    bams             = CLUSTERMG.out.bams
+    mag_bams         = CLUSTERMG.out.mag_bams
+    gene_bams        = CLUSTERMG.out.gene_bams
     database         = CLUSTERMG.out.database
 }
 
@@ -302,14 +303,8 @@ output {
     catalog_stats {
         path "genes"
     }
-    contig_links {
-        path "coverage"
-    }
     libraries {
-        path "coverage"
-    }
-    contig_counts {
-        path "coverage"
+        path "mapping"
     }
     mag_counts {
         path "mags"
@@ -317,8 +312,11 @@ output {
     gene_counts {
         path "genes"
     }
-    bams {
-        path "mapping"
+    mag_bams {
+        path "mapping/mags"
+    }
+    gene_bams {
+        path "mapping/genes"
     }
     database {
         path "database"

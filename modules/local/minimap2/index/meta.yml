@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "minimap2_index"
-description: Index the mapping reference for one minimap2 preset
+description: Index a catalog for one minimap2 preset
 keywords:
   - index
   - alignment
@@ -15,19 +15,19 @@ tools:
 input:
   - - meta:
         type: map
-        description: Groovy Map, e.g. `[ id:'reference' ]`
+        description: Groovy Map, e.g. `[ id:'gene_catalog' ]`
     - preset:
         type: string
-        description: minimap2 preset, `map-ont`, `map-hifi` or `sr`
+        description: minimap2 preset, `map-ont` or `map-hifi`
     - reference:
         type: file
-        description: Every contig of every assembly
+        description: Sequences of the catalog
         pattern: "*.fa"
 output:
   index:
     - - meta:
           type: map
-          description: Groovy Map, e.g. `[ id:'reference' ]`
+          description: Groovy Map, e.g. `[ id:'gene_catalog' ]`
       - preset:
           type: string
           description: minimap2 preset of the index

@@ -1,11 +1,9 @@
 process BWAMEM2_INDEX {
 
-    label 'process_single'
-
     tag "$meta.id"
 
-    // bwa-mem2 needs 28 bytes per base of the reference to index it, and the reference holds
-    // every assembly of the run
+    // bwa-mem2 needs 28 bytes per base of the reference to index it. No label: the memory of a label
+    // (conf/base.config) would replace this one
     memory { [ 28.B * reference.size(), 2.GB ].max() * task.attempt }
 
     conda "${moduleDir}/environment.yml"

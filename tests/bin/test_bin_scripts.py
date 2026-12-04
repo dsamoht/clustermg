@@ -223,6 +223,7 @@ def test_summary_with_drep_tables(tmp_path):
     assert [(r["contig"], r["mag_id"]) for r in read_tsv(tmp_path / "final_contig2mag.tsv")] == [
         ("A_ctg1", "A"), ("A_ctg2", "A"), ("C_ctg1", "C"), ("C_ctg2", "C")]
     assert sorted(p.name for p in (tmp_path / "final_mags").iterdir()) == ["A.fa", "C.fa"]
+    assert headers(tmp_path / "mag_catalog.fna") == ["A_ctg1", "A_ctg2", "C_ctg1", "C_ctg2"]
 
 
 def test_summary_without_drep_keeps_the_only_passing_mag(tmp_path):
@@ -242,6 +243,7 @@ def test_summary_without_any_mag(tmp_path):
     assert result.returncode == 0, result.stderr
     assert read_tsv(tmp_path / "mags_summary.tsv") == []
     assert read_tsv(tmp_path / "final_contig2mag.tsv") == []
+    assert not (tmp_path / "mag_catalog.fna").exists()
 
 
 def test_summary_refuses_several_passing_mags_without_drep(tmp_path):
@@ -321,15 +323,15 @@ def test_finer_level_below_drep_threshold_is_refused(tmp_path):
 # ------------------------------------------------------------------------- partition_genes
 
 def test_genes_are_split_on_final_mag_contigs(tmp_path):
-    write(tmp_path / "S1.faa", ">S1_k141_1_1 # 1 # 9 # 1 # ID=1_1\nMKV\n>S1_k141_1_2 # x\nMAA\nGG\n"
-                               ">S1_k141_12_1 # y\nMQQ\n")
+    write(tmp_path / "S1.fna", ">S1_k141_1_1 # 1 # 9 # 1 # ID=1_1\nATG\n>S1_k141_1_2 # x\nGCC\nGG\n"
+                               ">S1_k141_12_1 # y\nCAG\n")
     write(tmp_path / "final_contig2mag.tsv", "contig\tmag_id\nS1_k141_1\tS1_bin_001\n")
-    result = run("partition_genes.py", "--faa", "S1.faa", "--final-contig2mag", "final_contig2mag.tsv",
+    result = run("partition_genes.py", "--fna", "S1.fna", "--final-contig2mag", "final_contig2mag.tsv",
                  "--prefix", "S1", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
-    assert (tmp_path / "S1.mag_genes.faa").read_text() == ">S1_k141_1_1 # 1 # 9 # 1 # ID=1_1\nMKV\n>S1_k141_1_2 # x\nMAA\nGG\n"
+    assert (tmp_path / "S1.mag_genes.fna").read_text() == ">S1_k141_1_1 # 1 # 9 # 1 # ID=1_1\nATG\n>S1_k141_1_2 # x\nGCC\nGG\n"
     # k141_12 is not k141_1, even though its name starts with it
-    assert headers(tmp_path / "S1.other_genes.faa") == ["S1_k141_12_1"]
+    assert headers(tmp_path / "S1.other_genes.fna") == ["S1_k141_12_1"]
 
 
 # ---------------------------------------------------------------------------- assign_genes
@@ -339,31 +341,31 @@ def hit(query, target, fident, bits):
 
 
 def test_genes_join_their_best_representative(tmp_path):
-    write(tmp_path / "a.other_genes.faa", ">g1\nMKV\n>g2 desc\nMAA\n>g3\nMQQ\nMQQ\n")
-    write(tmp_path / "b.other_genes.faa", ">g4\nMRR\n")
+    write(tmp_path / "a.other_genes.fna", ">g1\nATG\n>g2 desc\nGCC\n>g3\nCAG\nCAG\n")
+    write(tmp_path / "b.other_genes.fna", ">g4\nCGT\n")
     write(tmp_path / "hits.m8",
           hit("g1", "r_9", 0.97, 200) + hit("g1", "r_2", 0.99, 250)      # higher bitscore wins
           + hit("g2", "r_5", 0.96, 300) + hit("g2", "r_3", 0.98, 300)    # same bitscore: identity
           + hit("g4", "r_12", 0.99, 300) + hit("g4", "r_1", 0.99, 300))  # full tie: smallest id
-    result = run("assign_genes.py", "--hits", "hits.m8", "b.other_genes.faa", "a.other_genes.faa", cwd=tmp_path)
+    result = run("assign_genes.py", "--hits", "hits.m8", "b.other_genes.fna", "a.other_genes.fna", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
 
     assert (tmp_path / "assigned.tsv").read_text() == "r_2\tg1\nr_3\tg2\nr_1\tg4\n"
-    assert (tmp_path / "unassigned.faa").read_text() == ">g3\nMQQ\nMQQ\n"
+    assert (tmp_path / "unassigned.fna").read_text() == ">g3\nCAG\nCAG\n"
 
 
 def test_without_hits_every_gene_is_unassigned(tmp_path):
-    write(tmp_path / "a.other_genes.faa", ">g1\nMKV\n")
-    result = run("assign_genes.py", "a.other_genes.faa", cwd=tmp_path)
+    write(tmp_path / "a.other_genes.fna", ">g1\nATG\n")
+    result = run("assign_genes.py", "a.other_genes.fna", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "assigned.tsv").read_text() == ""
-    assert (tmp_path / "unassigned.faa").read_text() == ">g1\nMKV\n"
+    assert (tmp_path / "unassigned.fna").read_text() == ">g1\nATG\n"
 
 
 def test_hits_for_unknown_genes_are_refused(tmp_path):
-    write(tmp_path / "a.other_genes.faa", ">g1\nMKV\n")
+    write(tmp_path / "a.other_genes.fna", ">g1\nATG\n")
     write(tmp_path / "hits.m8", hit("ghost", "r_1", 0.99, 100))
-    result = run("assign_genes.py", "--hits", "hits.m8", "a.other_genes.faa", cwd=tmp_path)
+    result = run("assign_genes.py", "--hits", "hits.m8", "a.other_genes.fna", cwd=tmp_path)
     assert result.returncode != 0
     assert "absent from the inputs" in result.stderr
 
@@ -396,7 +398,8 @@ def build(tmp_path, mag_clusters=MAG_CLUSTERS, assigned=ASSIGNED, other_clusters
         write(tmp_path / f"{assembly}.gff", "##gff-version  3\n# Sequence Data: seqnum=1\n" + gff)
         write(tmp_path / f"{assembly}.contig2mag.tsv",
               "contig\tmag_id\n" + "".join(f"{c}\t{m}\n" for c, m in CONTIG2MAG.get(assembly, {}).items()))
-    write(tmp_path / "mags_summary.tsv", "mag_id\tstatus\n" + "".join(f"{m}\t{s}\n" for m, s in STATUS.items()))
+    write(tmp_path / "mags_summary.tsv", "mag_id\tstatus\trepresentative\n"
+          + "".join(f"{m}\t{s}\t{'F' if s == 'redundant' else m}\n" for m, s in STATUS.items()))
 
     args = []
     for flag, pairs, name in [("--mag-clusters", mag_clusters, "mag_cluster.tsv"),
@@ -426,11 +429,18 @@ def test_catalog_holds_one_representative_per_cluster(tmp_path):
     assert len(clusters) == 7
     assert clusters["S2_c1_1"] == {"representative": "S1_c1_1", "member": "S2_c1_1", "member_assembly": "S2",
                                    "member_contig": "S2_c1", "member_mag": "G", "member_mag_status": "final",
-                                   "step": "mag_cluster"}
+                                   "final_mag": "G", "step": "mag_cluster"}
     assert clusters["S1_c3_1"]["member_mag_status"] == "redundant"
     assert clusters["S1_c3_1"]["step"] == "mag_assigned"
     assert clusters["S2_c2_2"]["member_mag_status"] == "unbinned"
     assert clusters["S2_c2_2"]["step"] == "de_novo"
+    # who carries each gene: a final MAG, the one of the dRep cluster for a redundant MAG, none outside the MAGs
+    assert {g: clusters[g]["final_mag"] for g in ("S1_c1_1", "S1_c3_1", "S1_c2_1", "S2_c2_1")} == {
+        "S1_c1_1": "F", "S1_c3_1": "F", "S1_c2_1": "", "S2_c2_1": ""}
+    # a catalog gene is a sequence of its own; the genes of the final MAGs are on their contigs
+    assert [tuple(r.values()) for r in read_tsv(tmp_path / "gene_catalog.saf")] == [(r, r, "1", "300", "+") for r in reps]
+    assert [tuple(r.values()) for r in read_tsv(tmp_path / "mag_catalog.saf")] == [
+        ("S1_c1_1", "S1_c1", "1", "300", "+"), ("S1_c1_2", "S1_c1", "301", "600", "+"), ("S2_c1_1", "S2_c1", "1", "300", "+")]
 
     stats = {r["metric"]: int(r["value"]) for r in read_tsv(tmp_path / "gene_catalog_stats.tsv")}
     assert stats == {
@@ -483,201 +493,132 @@ def test_gene_predicted_in_two_assemblies_is_refused(tmp_path):
     assert "is predicted in both" in result.stderr
 
 
-# ----------------------------------------------------------------------- prepare_reference
-
-def reference_inputs(tmp_path):
-    """two assemblies: S1 with a final MAG (c1) and an unbinned contig (c2), S2 with a low-quality MAG (c1)"""
-    write(tmp_path / "S1.contigs.fa", ">S1_c1\nACGTACGT\n>S1_c2\nGGCC\n")
-    write(tmp_path / "S2.contigs.fa", ">S2_c1\nTTTTAAAA\nCC\n")
-    write(tmp_path / "S1.contig2mag.tsv", "contig\tmag_id\nS1_c1\tS1_m\n")
-    write(tmp_path / "S2.contig2mag.tsv", "contig\tmag_id\nS2_c1\tS2_low\n")
-    write(tmp_path / "mags_summary.tsv", "mag_id\tassembly\tgenome_size\tstatus\trepresentative\tfine_representative\n"
-          "S1_m\tS1\t8\tfinal\tS1_m\tS1_m\nS2_low\tS2\t10\tlow_quality\t\t\n")
-    write(tmp_path / "S1.gff", "##gff-version 3\n"
-          "S1_c1\tpyrodigal\tCDS\t1\t6\t.\t+\t0\tID=S1_c1_1;partial=00\n"
-          "S1_c2\tpyrodigal\tCDS\t1\t3\t.\t-\t0\tID=S1_c2_1;partial=10\n")
-    write(tmp_path / "S2.gff", "##gff-version 3\nS2_c1\tpyrodigal\tCDS\t2\t9\t.\t+\t0\tID=S2_c1_1;partial=00\n")
-
-
-def test_reference_holds_every_contig_and_splits_the_link_alignment(tmp_path):
-    reference_inputs(tmp_path)
-    result = run("prepare_reference.py", "--contigs", "S1.contigs.fa", "S2.contigs.fa", "--gff", "S1.gff", "S2.gff",
-                 "--contig2mag", "S1.contig2mag.tsv", "S2.contig2mag.tsv", "--mags-summary", "mags_summary.tsv",
-                 cwd=tmp_path)
-    assert result.returncode == 0, result.stderr
-    assert headers(tmp_path / "reference.fa") == ["S1_c1", "S1_c2", "S2_c1"]
-    # the contigs of passing MAGs are the target; unbinned and low-quality contigs the query
-    assert headers(tmp_path / "link_target.fa") == ["S1_c1"]
-    assert headers(tmp_path / "link_query.fa") == ["S1_c2", "S2_c1"]
-    assert (tmp_path / "contigs.bed").read_text() == "S1_c1\t0\t8\tcontig\nS1_c2\t0\t4\tcontig\nS2_c1\t0\t10\tcontig\n"
-    assert read_tsv(tmp_path / "reference_genes.saf")[1] == {
-        "GeneID": "S1_c2_1", "Chr": "S1_c2", "Start": "1", "End": "3", "Strand": "-"}
-
-
-# ---------------------------------------------------------------------------- link_contigs
-
-def paf(query, qlen, qstart, qend, target, matches, block):
-    return f"{query}\t{qlen}\t{qstart}\t{qend}\t+\t{target}\t5000\t0\t{qend - qstart}\t{matches}\t{block}\t60\n"
-
-
-def test_stretches_link_to_their_best_mag(tmp_path):
-    write(tmp_path / "contigs.bed", "U1\t0\t3000\tcontig\nU2\t0\t900\tcontig\n")
-    write(tmp_path / "S1.contig2mag.tsv", "contig\tmag_id\nA_c1\tA\nB_c1\tB\n")
-    write(tmp_path / "links.paf",
-          paf("U1", 3000, 0, 1000, "A_c1", 990, 1000)       # 99% to A
-          + paf("U1", 3000, 200, 1200, "B_c1", 970, 1000)   # overlaps the better one: dropped
-          + paf("U1", 3000, 2000, 2800, "B_c1", 790, 800)   # 98.75% to B, elsewhere on U1
-          + paf("U1", 3000, 1500, 1900, "A_c1", 400, 400)   # too short (400 bp)
-          + paf("U2", 900, 0, 900, "A_c1", 800, 900))       # 88.9%: below the identity
-    result = run("link_contigs.py", "--paf", "links.paf", "--contigs-bed", "contigs.bed",
-                 "--contig2mag", "S1.contig2mag.tsv", "--min-identity", 0.95, "--min-length", 500, cwd=tmp_path)
-    assert result.returncode == 0, result.stderr
-    links = read_tsv(tmp_path / "contig_links.tsv")
-    assert [(r["link_id"], r["mag_id"], r["identity"]) for r in links] == [
-        ("U1:1-1000", "A", "0.9900"), ("U1:2001-2800", "B", "0.9875")]
-    assert (tmp_path / "regions.bed").read_text().splitlines()[2:] == [
-        "U1\t0\t1000\tU1:1-1000", "U1\t2000\t2800\tU1:2001-2800"]
-
-
-def test_without_a_passing_mag_the_regions_are_the_contigs(tmp_path):
-    write(tmp_path / "contigs.bed", "U1\t0\t3000\tcontig\n")
-    write(tmp_path / "S1.contig2mag.tsv", "contig\tmag_id\n")
-    result = run("link_contigs.py", "--contigs-bed", "contigs.bed", "--contig2mag", "S1.contig2mag.tsv",
-                 "--min-identity", 0.95, "--min-length", 500, cwd=tmp_path)
-    assert result.returncode == 0, result.stderr
-    assert read_tsv(tmp_path / "contig_links.tsv") == []
-    assert (tmp_path / "regions.bed").read_text() == "U1\t0\t3000\tcontig\n"
-
-
 # ------------------------------------------------------------------------ aggregate_counts
 
-def aggregate_inputs(tmp_path, rna_assigned=4):
-    """final MAG A with redundant A2 (another assembly) and a stretch of unbinned U1 linked to A2"""
+def featurecounts(path, counts, assigned):
+    """`counts`: gene -> (length, fragments)"""
+    write(path, "# Program:featureCounts v2.1.1\nGeneid\tChr\tStart\tEnd\tStrand\tLength\tr1.bam\n"
+          + "".join(f"{g}\tx\t1\t{length}\t+\t{length}\t{n}\n" for g, (length, n) in counts.items()))
+    write(Path(f"{path}.summary"), f"Status\tr1.bam\nAssigned\t{assigned}\nUnassigned_NoFeatures\t6\n")
+
+
+def stats(path, reads, mapped, bases):
+    write(path, f"# samtools stats\nSN\traw total sequences:\t{reads}\t# excluding supplementary\n"
+                f"SN\treads mapped:\t{mapped}\nSN\ttotal length:\t{bases}\t# ignores clipping\n")
+
+
+def aggregate(tmp_path, with_mags=True):
+    """a DNA library of 2 Gbp and an RNA library; final MAGs A (two genes) and B (one gene, of the cluster of A_1),
+    and U_1, the gene of an unbinned contig"""
     write(tmp_path / "libraries.tsv", "library\tsample\tmolecule\tplatform\tlayout\tstrandedness\n"
           "d1\ts1\tdna\tont\tsingle\t\nr1\ts1\trna\tillumina\tpaired\treverse\n")
-    for library in ("d1", "r1"):
-        write(tmp_path / f"{library}.flagstat.tsv", "100\t0\tprimary\n90\t0\tprimary mapped\n")
-    write(tmp_path / "d1.bedcov.tsv",
-          "A_c1\t0\t100\tcontig\t500\t80\t5\n"       # final MAG A
-          "A2_c1\t0\t200\tcontig\t300\t60\t3\n"      # redundant A2, represented by A
-          "U1\t0\t1000\tcontig\t900\t500\t9\n"       # unbinned contig...
-          "U1\t0\t400\tU1:1-400\t200\t100\t2\n"      # ...whose first 400 bp copy A2
-          "E\t0\t50\tcontig\t0\t0\t0\n")             # nothing: no row
-    write(tmp_path / "contig_links.tsv", "link_id\tcontig\tstart\tend\tmag_id\tidentity\taligned_length\n"
-          "U1:1-400\tU1\t0\t400\tA2\t0.9800\t400\n")
-    write(tmp_path / "S.contig2mag.tsv", "contig\tmag_id\nA_c1\tA\nA2_c1\tA2\n")
-    write(tmp_path / "mags_summary.tsv",
-          "mag_id\tassembly\tgenome_size\tstatus\trepresentative\tfine_representative\n"
-          "A\tS1\t100\tfinal\tA\tA\nA2\tS2\t200\tredundant\tA\tA2\n")
-    write(tmp_path / "gene_clusters.tsv", "representative\tmember\nA_c1_1\tA_c1_1\nA_c1_1\tU1_1\nU1_2\tU1_2\n")
-    write(tmp_path / "reference_genes.saf", "GeneID\tChr\tStart\tEnd\tStrand\n"
-          "A_c1_1\tA_c1\t1\t100\t+\nU1_1\tU1\t1\t300\t+\nU1_2\tU1\t401\t900\t-\n")
-    # a fragment split three ways is written 0.33 each: 0.01 short, within featureCounts' rounding
-    write(tmp_path / "r1.featureCounts.tsv", "# Program:featureCounts v2.1.1\n"
-          "Geneid\tChr\tStart\tEnd\tStrand\tLength\tr1.bam\n"
-          "A_c1_1\tA_c1\t1\t100\t+\t100\t1.33\nU1_1\tU1\t1\t300\t+\t300\t1.33\nU1_2\tU1\t401\t900\t-\t500\t1.33\n")
-    write(tmp_path / "r1.featureCounts.tsv.summary",
-          f"Status\tr1.bam\nAssigned\t{rna_assigned}\nUnassigned_NoFeatures\t6\n")
-    # d1 brought 2 Gbp to the mapper; CoverM depth of the contigs, A2_c1 not covered
-    write(tmp_path / "d1.stats.txt", "# samtools stats\nSN\traw total sequences:\t100\n"
-          "SN\ttotal length:\t2000000000\t# ignores clipping\n")
-    write(tmp_path / "coverm_contig.tsv", "Contig\td1 Mean\td1 Trimmed Mean\n"
-          "A_c1\t4\t3\nA2_c1\t0\t0\nU1\t2\t1.6\nE\t0\t0\n")
-    write(tmp_path / "coverm.tsv", "Genome\td1 Read Count\td1 Mean\td1 Trimmed Mean\td1 Covered Fraction\n"
-          "A\t5\t5.0\t4.5\t0.8\nA2\t3\t1.5\t1.2\t0.3\n")
-    # SortMeRNA was given 130 reads, 30 of them rRNA: the 100 of the flagstat reached the mapper
+    write(tmp_path / "gene_clusters.tsv", "representative\tmember\tmember_mag\tmember_mag_status\n"
+          "A_1\tA_1\tA\tfinal\nA_1\tB_1\tB\tfinal\nA_2\tA_2\tA\tfinal\nU_1\tU_1\t\tunbinned\n")
+    # SortMeRNA was given 130 reads, 30 of them rRNA: 100 reached the mapper
     write(tmp_path / "r1.sortmerna.log", " Results:\n    Total reads = 130\n"
           "    Total reads passing E-value threshold = 30 (23.08)\n")
-    return run("aggregate_counts.py", "--libraries", "libraries.tsv", "--flagstat", "d1.flagstat.tsv", "r1.flagstat.tsv",
-               "--bedcov", "d1.bedcov.tsv", "--stats", "d1.stats.txt", "--coverm-contig", "coverm_contig.tsv",
-               "--featurecounts", "r1.featureCounts.tsv", "--coverm", "coverm.tsv",
-               "--sortmerna-log", "r1.sortmerna.log",
-               "--contig-links", "contig_links.tsv", "--contig2mag", "S.contig2mag.tsv",
-               "--mags-summary", "mags_summary.tsv", "--gene-clusters", "gene_clusters.tsv",
-               "--saf", "reference_genes.saf", cwd=tmp_path)
+    stats(tmp_path / "gene" / "d1.stats.txt", 100, 95, 2000000000)
+    stats(tmp_path / "gene" / "r1.stats.txt", 100, 90, 15000)
+    write(tmp_path / "gene.tsv", "Contig\td1 Mean\td1 Trimmed Mean\nA_1\t6\t5\nA_2\t0\t0\nU_1\t2\t1.6\n")
+    featurecounts(tmp_path / "gene" / "r1.featureCounts.tsv", {"A_1": (100, 30), "A_2": (100, 0), "U_1": (300, 10.5)}, 41)
+    args = ["--gene-stats", "gene/d1.stats.txt", "gene/r1.stats.txt", "--gene-coverm", "gene.tsv",
+            "--gene-featurecounts", "gene/r1.featureCounts.tsv"]
+    if with_mags:
+        # the BAMs on the MAGs hold the reads that passed the identity filter, and no other
+        stats(tmp_path / "mag" / "d1.stats.txt", 60, 60, 1200000000)
+        stats(tmp_path / "mag" / "r1.stats.txt", 80, 80, 12000)
+        write(tmp_path / "mag.tsv", "Genome\td1 Mean\td1 Trimmed Mean\td1 Covered Fraction\nA\t5.0\t4.5\t0.8\nB\t0\t0\t0\n")
+        featurecounts(tmp_path / "mag" / "r1.featureCounts.tsv", {"A_1": (100, 10), "A_2": (200, 20), "B_1": (100, 1)}, 31)
+        args += ["--mag-stats", "mag/d1.stats.txt", "mag/r1.stats.txt", "--mag-coverm", "mag.tsv",
+                 "--mag-featurecounts", "mag/r1.featureCounts.tsv"]
+    return run("aggregate_counts.py", "--libraries", "libraries.tsv", "--gene-clusters", "gene_clusters.tsv",
+               "--sortmerna-log", "r1.sortmerna.log", *args, cwd=tmp_path)
 
 
-def test_counts_add_up_through_the_links(tmp_path):
-    result = aggregate_inputs(tmp_path)
+def test_reads_are_counted_on_each_catalog(tmp_path):
+    result = aggregate(tmp_path)
     assert result.returncode == 0, result.stderr
-    assert len(read_tsv(tmp_path / "contig_dna_counts.tsv")) == 3
-    assert read_tsv(tmp_path / "link_dna_counts.tsv") == [
-        {"link_id": "U1:1-400", "library": "d1", "reads": "2", "aligned_bases": "200", "covered_bases": "100"}]
-    # final MAG A: its contigs, A2's, and the stretch of U1 linked to A2; depth over A's 100 bp
-    assert read_tsv(tmp_path / "final_mag_dna.tsv") == [
-        {"mag_id": "A", "library": "d1", "reads": "10", "aligned_bases": "1000", "mean_depth": "10"}]
-    # at the finer level A2 is a group of its own, with its linked stretch
-    assert {r["mag_id"]: (r["reads"], r["mean_depth"]) for r in read_tsv(tmp_path / "fine_group_dna.tsv")} == {
-        "A": ("5", "5"), "A2": ("5", "2.5")}
-    assert read_tsv(tmp_path / "mag_dna_profile.tsv")[0]["trimmed_mean"] == "4.5"
-    # DNA per gene: A_c1_1 has copies on A_c1 (4, 3) and U1 (2, 1.6), U1_2 one on U1; over 2 Gbp
-    assert [r["contig"] for r in read_tsv(tmp_path / "contig_dna_profile.tsv")] == ["A_c1", "U1"]
-    assert {r["representative"]: (r["mean_per_gbp"], r["trimmed_mean_per_gbp"])
-            for r in read_tsv(tmp_path / "gene_dna_abundance.tsv")} == {"A_c1_1": ("3", "2.3"), "U1_2": ("1", "0.8")}
-    # RNA: U1_1 is a copy of A_c1_1, so the cluster has 3 fragments
-    expression = {r["representative"]: r for r in read_tsv(tmp_path / "gene_expression.tsv")}
-    assert expression["A_c1_1"]["reads"] == "2.66"
-    assert round(sum(float(r["tpm"]) for r in expression.values())) == 1_000_000
+
     libraries = {r["library"]: r for r in read_tsv(tmp_path / "libraries.tsv")}
-    assert (libraries["r1"]["assigned"], libraries["r1"]["unassigned_no_features"]) == ("4", "6")
-    assert libraries["d1"]["primary_mapped"] == "90"
-    assert (libraries["r1"]["input_reads"], libraries["r1"]["rrna_reads"]) == ("130", "30")
-    assert (libraries["d1"]["input_reads"], libraries["d1"]["rrna_reads"]) == ("100", "")
-    assert (libraries["d1"]["library_bases"], libraries["r1"]["library_bases"]) == ("2000000000", "")
+    counted = ["input_reads", "rrna_reads", "library_bases", "mapped_mags", "mapped_genes", "assigned_mags", "assigned_genes"]
+    assert [libraries["d1"][c] for c in counted] == ["100", "", "2000000000", "60", "95", "", ""]
+    assert [libraries["r1"][c] for c in counted] == ["130", "30", "15000", "80", "90", "31", "41"]
+
+    # DNA: every MAG has a row, a gene only where it has some depth. Per Gbp of the whole library: 2 Gbp.
+    assert [tuple(r.values()) for r in read_tsv(tmp_path / "mag_dna_abundance.tsv")] == [
+        ("A", "d1", "0.8", "5.0", "4.5", "2.5", "2.25"), ("B", "d1", "0", "0", "0", "0", "0")]
+    assert [tuple(r.values()) for r in read_tsv(tmp_path / "gene_dna_abundance.tsv")] == [
+        ("A_1", "d1", "6", "5", "3", "2.5"), ("U_1", "d1", "2", "1.6", "1", "0.8")]
+
+    # RNA: TPM among all the genes of the catalog, and among those of each MAG: A_1 and A_2 are as
+    # expressed in A, and B_1 is all there is in B, however little
+    assert {r["representative"]: (r["reads"], round(float(r["tpm"]))) for r in read_tsv(tmp_path / "gene_expression.tsv")} == {
+        "A_1": ("30", 895522), "U_1": ("10.5", 104478)}
+    assert [(r["mag_id"], r["gene"], r["representative"], r["reads"], r["tpm"])
+            for r in read_tsv(tmp_path / "mag_gene_expression.tsv")] == [
+        ("A", "A_1", "A_1", "10", "500000"), ("A", "A_2", "A_2", "20", "500000"), ("B", "B_1", "A_1", "1", "1000000")]
 
 
-def test_gene_counts_that_disagree_with_featurecounts_are_refused(tmp_path):
-    result = aggregate_inputs(tmp_path, rna_assigned=5)
-    assert result.returncode != 0
-    assert "featureCounts assigned 5 fragments" in result.stderr
+def test_reads_are_counted_on_the_genes_alone_without_a_final_mag(tmp_path):
+    result = aggregate(tmp_path, with_mags=False)
+    assert result.returncode == 0, result.stderr
+    assert read_tsv(tmp_path / "mag_dna_abundance.tsv") == read_tsv(tmp_path / "mag_gene_expression.tsv") == []
+    assert len(read_tsv(tmp_path / "gene_expression.tsv")) == 2
+    assert [r["mapped_mags"] for r in read_tsv(tmp_path / "libraries.tsv")] == ["", ""]
 
 
 # -------------------------------------------------------------------------- build_database
 
 def test_database_holds_every_table_and_derives_the_rest(tmp_path):
-    pytest.importorskip("duckdb")
-    aggregate_inputs(tmp_path)
-    counts = tmp_path / "counts"
-    counts.mkdir()
-    for name in ("libraries", "contig_links", "contig_dna_counts", "link_dna_counts", "mag_dna_profile",
-                 "contig_dna_profile", "gene_rna_counts"):
-        (counts / f"{name}.tsv").write_text((tmp_path / f"{name}.tsv").read_text())
+    duckdb = pytest.importorskip("duckdb")
+    aggregate(tmp_path)
+    tables = ("libraries", "mag_dna_abundance", "mag_gene_expression", "gene_dna_abundance", "gene_expression")
+    for name in tables:
+        write(tmp_path / "counts" / f"{name}.tsv", (tmp_path / f"{name}.tsv").read_text())
     write(tmp_path / "assemblies.tsv", "assembly\tkind\tsamples\tsource\nS1\tsingle\ts1\ta.fa\nS2\tco\ts1;s2\tb.fa\n")
-    write(tmp_path / "S1.contig_names.tsv", "contig\toriginal_contig\tlength\nA_c1\tc1\t100\nU1\tu1\t1000\nE\te\t50\n")
-    write(tmp_path / "S2.contig_names.tsv", "contig\toriginal_contig\tlength\nA2_c1\tc1\t200\n")
-    write(tmp_path / "mags_full.tsv",
+    write(tmp_path / "S1.contig_names.tsv", "contig\toriginal_contig\tlength\nA\tc1\t900\nU\tu1\t1000\n")
+    write(tmp_path / "S2.contig_names.tsv", "contig\toriginal_contig\tlength\nB\tc1\t200\n")
+    write(tmp_path / "S.contig2mag.tsv", "contig\tmag_id\nA\tA\nB\tB\n")
+    write(tmp_path / "mags_summary.tsv",
           "mag_id\tassembly\toriginal_bin\tn_contigs\tgenome_size\tn50\tcompleteness\tcontamination\tstatus\t"
           "secondary_cluster\trepresentative\tdrep_score\tfine_cluster\tfine_representative\n"
-          "A\tS1\ta.fa\t1\t100\t100\t90\t1\tfinal\t1_1\tA\t80\t1_1.1\tA\n"
-          "A2\tS2\ta2.fa\t1\t200\t200\t80\t2\tredundant\t1_1\tA\t60\t1_1.2\tA2\n")
-    write(tmp_path / "S1.gff", "##gff-version 3\n"
-          "A_c1\tp\tCDS\t1\t100\t.\t+\t0\tID=A_c1_1;partial=00\n"
-          "U1\tp\tCDS\t1\t300\t.\t+\t0\tID=U1_1;partial=00\nU1\tp\tCDS\t401\t900\t.\t-\t0\tID=U1_2;partial=01\n")
-    write(tmp_path / "S2.gff", "##gff-version 3\n")
-    write(tmp_path / "clusters.tsv", "representative\tmember\tstep\nA_c1_1\tA_c1_1\tmag_cluster\n"
-          "A_c1_1\tU1_1\tmag_assigned\nU1_2\tU1_2\tde_novo\n")
-    write(tmp_path / "catalog.faa", ">A_c1_1\nMK*\n>U1_2\nMV*\n")
-    write(tmp_path / "catalog.fna", ">A_c1_1\nATGAAA\n>U1_2\nATGGTT\n")
+          "A\tS1\ta.fa\t1\t900\t900\t90\t1\tfinal\t1_1\tA\t80\t1_1.1\tA\n"
+          "B\tS2\tb.fa\t1\t200\t200\t80\t2\tfinal\t2_1\tB\t60\t2_1.1\tB\n")
+    cds = "{0}\tp\tCDS\t{2}\t{3}\t.\t+\t0\tID={1};partial=00\n".format
+    write(tmp_path / "S1.gff", "##gff-version 3\n" + cds("A", "A_1", 1, 100) + cds("A", "A_2", 201, 400) + cds("U", "U_1", 1, 300))
+    write(tmp_path / "S2.gff", "##gff-version 3\n" + cds("B", "B_1", 1, 100))
+    write(tmp_path / "clusters.tsv", "representative\tmember\tstep\nA_1\tA_1\tmag_cluster\nA_1\tB_1\tmag_cluster\n"
+          "A_2\tA_2\tmag_cluster\nU_1\tU_1\tde_novo\n")
+    write(tmp_path / "catalog.faa", ">A_1\nMK*\n>A_2\nML*\n>U_1\nMV*\n")
+    write(tmp_path / "catalog.fna", ">A_1\nATGAAA\n>A_2\nATGTTA\n>U_1\nATGGTT\n")
     result = run("build_database.py", "--assemblies", "assemblies.tsv",
                  "--contig-names", "S1.contig_names.tsv", "S2.contig_names.tsv",
-                 "--contig2mag", "S.contig2mag.tsv", "--mags-summary", "mags_full.tsv", "--gff", "S1.gff", "S2.gff",
+                 "--contig2mag", "S.contig2mag.tsv", "--mags-summary", "mags_summary.tsv", "--gff", "S1.gff", "S2.gff",
                  "--gene-clusters", "clusters.tsv", "--catalog-faa", "catalog.faa", "--catalog-fna", "catalog.fna",
                  "--counts", "counts", cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     checks = {r["check"]: r["value"] for r in read_tsv(tmp_path / "database_checks.tsv")}
     assert all(v == "0" for k, v in checks.items() if k.startswith("broken:"))
-    assert checks["rows:gene"] == "3" and checks["rows:sample"] == "2" and checks["rows:assembly_sample"] == "3"
+    assert checks["rows:gene"] == "4" and checks["rows:sample"] == "2" and checks["rows:assembly_sample"] == "3"
 
-    import duckdb
     con = duckdb.connect(str(tmp_path / "clustermg.duckdb"), read_only=True)
-    # the same sums as aggregate_counts.py, from the raw tables
-    assert con.execute("SELECT mag_id, reads, mean_depth FROM final_mag_dna").fetchall() == [("A", 10, 10.0)]
-    assert {g: round(r, 2) for g, r in con.execute("SELECT gene_id, reads FROM gene_expression").fetchall()} == {
-        "A_c1_1": 2.66, "U1_2": 1.33}
-    # U1_1 sits in the stretch of U1 linked to A2, so its fragments count for final MAG A
-    assert [(m, round(r, 2)) for m, r in con.execute("SELECT mag_id, reads FROM mag_expression").fetchall()] == [("A", 2.66)]
-    assert con.execute("SELECT start, stop FROM contig_link").fetchall() == [(1, 400)]
-    assert {g: (round(m, 6), round(t, 6)) for g, m, t in con.execute(
-        "SELECT gene_id, mean_per_gbp, trimmed_mean_per_gbp FROM gene_dna_abundance").fetchall()} == {
-        "A_c1_1": (3.0, 2.3), "U1_2": (1.0, 0.8)}
+
+    def query(sql):
+        return sorted(con.execute(sql).fetchall(), key=str)
+
+    # who carries each gene of the catalog
+    assert query("SELECT * FROM gene_carrier") == sorted([
+        ("A_1", "A", 1), ("A_1", "B", 1), ("A_2", "A", 1), ("U_1", None, 1)], key=str)
+
+    # what the views derive from the raw tables is what aggregate_counts.py wrote
+    for view, key, columns in (
+            ("mag_dna_abundance", "mag_id", ["mean_per_gbp", "trimmed_mean_per_gbp"]),
+            ("gene_dna_abundance", "representative", ["mean_per_gbp", "trimmed_mean_per_gbp"]),
+            ("gene_expression", "representative", ["reads", "tpm"]),
+            ("mag_gene_expression", "gene", ["reads", "tpm"])):
+        expected = {(r[key], r["library"]): [float(r[c]) for c in columns] for r in read_tsv(tmp_path / f"{view}.tsv")}
+        found = {(r[0], r[1]): list(r[2:]) for r in query(
+            f"SELECT {'mag_id' if key == 'mag_id' else 'gene_id'}, library_id, {', '.join(columns)} FROM {view}")}
+        assert found.keys() == expected.keys() and expected, view
+        assert all(found[k] == pytest.approx(expected[k], abs=1e-3) for k in expected), view
     assert (tmp_path / "parquet" / "schema.sql").exists()

@@ -74,6 +74,7 @@ workflow MAG_DEREPLICATION {
     summary          = SUMMARIZE_MAGS.out.summary          // channel: [ meta, mags_summary.tsv ]
     final_contig2mag = SUMMARIZE_MAGS.out.final_contig2mag // channel: [ meta, final_contig2mag.tsv ]
     final_mags       = SUMMARIZE_MAGS.out.final_mags       // channel: [ meta, [ final MAG fasta ] ]
+    catalog          = SUMMARIZE_MAGS.out.catalog          // channel: [ meta, mag_catalog.fna ], none without a final MAG
     drep_tables      = DREP.out.tables                     // channel: [ meta, [ dRep data tables ] ]
     versions         = ch_versions                         // channel: [ versions.yml ]
 }

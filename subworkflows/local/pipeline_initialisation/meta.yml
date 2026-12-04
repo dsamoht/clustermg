@@ -42,6 +42,11 @@ output:
         Channel of `[ meta, [ fastq ] ]`, one entry per read library, with the library id,
         sample, molecule, platform, strandedness and `single_end` in meta. Empty without
         `--reads`. No FastQ file is in two entries.
+  - rrna_databases:
+      type: file
+      description: |
+        Value channel of the rRNA databases the RNA libraries are filtered against, an empty list
+        without RNA to filter.
 authors:
   - "@dsamoht"
 maintainers:

@@ -10,7 +10,7 @@ process MMSEQS_EASYCLUSTER {
         'biocontainers/mmseqs2:18.8cc5c--hd6d6fdc_0' }"
 
     input:
-    tuple val(meta), path(proteins, stageAs: 'input/*')
+    tuple val(meta), path(sequences, stageAs: 'input/*')
 
     output:
     tuple val(meta), path("*_cluster.tsv")  , emit: clusters
@@ -20,6 +20,8 @@ process MMSEQS_EASYCLUSTER {
     script:
     def args = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
+    // Left to itself, MMseqs2 takes as much memory as the whole machine has
+    def memory = task.memory ? "--split-memory-limit ${(task.memory.toMega() * 0.8) as int}M" : ''
     // The member sequences are already in the inputs: `_all_seqs.fasta` is a copy of every
     // input sequence, removed rather than left in the work directory
     """
@@ -28,6 +30,7 @@ process MMSEQS_EASYCLUSTER {
         ${prefix} \\
         tmp \\
         --threads ${task.cpus} \\
+        ${memory} \\
         ${args}
 
     rm -rf tmp ${prefix}_all_seqs.fasta

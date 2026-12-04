@@ -18,6 +18,9 @@ include { PARTITION_GENES                                } from '../../modules/l
 //   2. every other gene is searched against their representatives, and joins its best hit
 //   3. the genes left over are clustered among themselves
 //
+// Genes are compared on their nucleotides, as reads are mapped onto the representatives: copies of the
+// same protein can be too different in DNA for the reads of one to map onto the other.
+//
 workflow GENE_CATALOG {
 
     take:
@@ -32,23 +35,23 @@ workflow GENE_CATALOG {
     ch_versions = channel.empty()
 
     //
-    // MODULE: split the proteins of each assembly between the final MAGs and the rest
+    // MODULE: split the genes of each assembly between the final MAGs and the rest
     //
     // `first()` makes the run-wide table a value channel: as the queue channel a process
     // emits, its single item would be paired with the first assembly only.
-    PARTITION_GENES(ch_faa, ch_final_contig2mag.map { _meta, final_contig2mag -> final_contig2mag }.first())
+    PARTITION_GENES(ch_fna, ch_final_contig2mag.map { _meta, final_contig2mag -> final_contig2mag }.first())
     ch_versions = ch_versions.mix(PARTITION_GENES.out.versions.first())
 
     // Sorted for the same reason as in MAG_DEREPLICATION: so that the run-wide tasks keep
     // their hash, and `-resume` its cache, whatever order the assemblies finish in.
     ch_mag_genes = PARTITION_GENES.out.mag_genes
-        .map { _meta, faa -> faa }
-        .filter { faa -> faa.size() > 0 }
+        .map { _meta, fna -> fna }
+        .filter { fna -> fna.size() > 0 }
         .toSortedList { a, b -> a.name <=> b.name }
 
     ch_other_genes = PARTITION_GENES.out.other_genes
-        .map { _meta, faa -> faa }
-        .filter { faa -> faa.size() > 0 }
+        .map { _meta, fna -> fna }
+        .filter { fna -> fna.size() > 0 }
         .toSortedList { a, b -> a.name <=> b.name }
 
     //
@@ -56,8 +59,8 @@ workflow GENE_CATALOG {
     //
     MMSEQS_EASYCLUSTER_MAG(
         ch_mag_genes
-            .filter { faas -> faas }
-            .map { faas -> [ [ id: 'final_mag_genes' ], faas ] }
+            .filter { fnas -> fnas }
+            .map { fnas -> [ [ id: 'final_mag_genes' ], fnas ] }
     )
     ch_versions = ch_versions.mix(MMSEQS_EASYCLUSTER_MAG.out.versions)
 
@@ -66,8 +69,8 @@ workflow GENE_CATALOG {
     //
     MMSEQS_EASYSEARCH(
         ch_other_genes
-            .filter { faas -> faas }
-            .map { faas -> [ [ id: 'other_genes' ], faas ] },
+            .filter { fnas -> fnas }
+            .map { fnas -> [ [ id: 'other_genes' ], fnas ] },
         MMSEQS_EASYCLUSTER_MAG.out.rep_seq.map { _meta, rep_seq -> rep_seq }
     )
     ch_versions = ch_versions.mix(MMSEQS_EASYSEARCH.out.versions)
@@ -76,7 +79,7 @@ workflow GENE_CATALOG {
     // MODULE: hand each matching gene over to its best final-MAG representative
     //
     ASSIGN_GENES(
-        ch_other_genes.map { faas -> [ [ id: 'other_genes' ], faas ] },
+        ch_other_genes.map { fnas -> [ [ id: 'other_genes' ], fnas ] },
         MMSEQS_EASYSEARCH.out.hits.map { _meta, hits -> hits }.ifEmpty([])
     )
     ch_versions = ch_versions.mix(ASSIGN_GENES.out.versions)
@@ -85,7 +88,7 @@ workflow GENE_CATALOG {
     // MODULE: step 3, cluster the genes no final-MAG representative took
     //
     MMSEQS_EASYCLUSTER_OTHER(
-        ASSIGN_GENES.out.unassigned.filter { _meta, faa -> faa.size() > 0 }
+        ASSIGN_GENES.out.unassigned.filter { _meta, fna -> fna.size() > 0 }
     )
     ch_versions = ch_versions.mix(MMSEQS_EASYCLUSTER_OTHER.out.versions)
 
@@ -120,6 +123,8 @@ workflow GENE_CATALOG {
     fna      = BUILD_CATALOG.out.fna      // channel: [ meta, gene_catalog.fna ]
     gff      = BUILD_CATALOG.out.gff      // channel: [ meta, gene_catalog.gff ]
     clusters = BUILD_CATALOG.out.clusters // channel: [ meta, gene_clusters.tsv ]
+    gene_saf = BUILD_CATALOG.out.gene_saf // channel: [ meta, gene_catalog.saf ]
+    mag_saf  = BUILD_CATALOG.out.mag_saf  // channel: [ meta, mag_catalog.saf ]
     stats    = BUILD_CATALOG.out.stats    // channel: [ meta, gene_catalog_stats.tsv ]
     versions = ch_versions                // channel: [ versions.yml ]
 }

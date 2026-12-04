@@ -14,7 +14,7 @@ import sys
 def parse_args():
     parser = argparse.ArgumentParser(description="assign genes to their best final-MAG representative.")
     parser.add_argument("--hits", help="mmseqs2 hits: query, target, fident, alnlen, qcov, tcov, evalue, bits.")
-    parser.add_argument("faa", nargs="*", help="proteins searched against the final-MAG representatives.")
+    parser.add_argument("fna", nargs="*", help="genes searched against the final-MAG representatives.")
     return parser.parse_args()
 
 
@@ -43,11 +43,11 @@ def main():
 
     best = best_hits(args.hits) if args.hits else {}
     seen = set()
-    with open("assigned.tsv", "w") as assigned, open("unassigned.faa", "w") as unassigned:
+    with open("assigned.tsv", "w") as assigned, open("unassigned.fna", "w") as unassigned:
         keep = False
-        for path in sorted(args.faa):
-            with open(path) as faa:
-                for line in faa:
+        for path in sorted(args.fna):
+            with open(path) as fna:
+                for line in fna:
                     if line.startswith(">"):
                         gene = line[1:].split()[0]
                         seen.add(gene)

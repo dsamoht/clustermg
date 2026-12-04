@@ -72,8 +72,24 @@ output:
           description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
       - "gene_clusters.tsv":
           type: file
-          description: Representative, origin and clustering step of every gene
+          description: Representative, origin, carrier and clustering step of every gene
           pattern: "gene_clusters.tsv"
+  gene_saf:
+    - - meta:
+          type: map
+          description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
+      - "gene_catalog.saf":
+          type: file
+          description: The genes of the catalog, each a sequence of its own, for featureCounts
+          pattern: "gene_catalog.saf"
+  mag_saf:
+    - - meta:
+          type: map
+          description: Groovy Map naming the run-wide step, e.g. `[ id:'mags' ]`
+      - "mag_catalog.saf":
+          type: file
+          description: The genes of the final MAGs on their contigs, for featureCounts
+          pattern: "mag_catalog.saf"
   stats:
     - - meta:
           type: map

@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "samtools_stats"
-description: Count the bases of a library: every read that reached the mapper
+description: Count the reads and the bases of a library
 keywords:
   - statistics
   - counts

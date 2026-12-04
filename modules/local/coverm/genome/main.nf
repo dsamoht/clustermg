@@ -18,8 +18,7 @@ process COVERM_GENOME {
     path "versions.yml"                       , emit: versions
 
     script:
-    // Every MAG, on its own contigs only: the profile of each version of a genome. The reads
-    // of a whole dRep cluster are added up from the contig counts instead.
+    // A column is named after its BAM: <library> Mean, <library> Trimmed Mean and so on
     def args = task.ext.args ?: ''
     """
     coverm genome \\

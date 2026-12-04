@@ -1,11 +1,10 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "minimap2_align"
-description: Align sequences with minimap2, as a sorted BAM (a long-read library onto every assembly) or as a PAF (contigs onto contigs)
+description: Align a long-read library with minimap2, as a sorted BAM
 keywords:
   - alignment
   - bam
-  - paf
   - long reads
 tools:
   - "minimap2":
@@ -23,18 +22,15 @@ tools:
 input:
   - - meta:
         type: map
-        description: Groovy Map, e.g. `[ id:'reference' ]`; a read library's has `id`, `sample`, `molecule`, `platform`, `single_end` and its minimap2 `preset`
+        description: Groovy Map of the read library, with its minimap2 `preset`
     - reads:
         type: file
-        description: Sequences to align, the FastQ of a library or contigs
-        pattern: "*.{fq,fastq,fa,fasta}{,.gz}"
+        description: FastQ of the library
+        pattern: "*.{fq,fastq}{,.gz}"
     - reference:
         type: file
-        description: What they are aligned onto, the minimap2 index of the library's preset or contigs
-        pattern: "*.{mmi,fa,fasta}"
-  - bam_format:
-      type: boolean
-      description: true for a sorted, indexed BAM, false for a PAF
+        description: minimap2 index of the catalog, for the library's preset
+        pattern: "*.mmi"
 output:
   bam:
     - - meta:
@@ -42,20 +38,12 @@ output:
           description: Groovy Map of the read library, with its minimap2 `preset`
       - "*.bam":
           type: file
-          description: Sorted alignments, with bam_format
+          description: Sorted alignments
           pattern: "*.bam"
       - "*.bam.bai":
           type: file
           description: BAM index
           pattern: "*.bam.bai"
-  paf:
-    - - meta:
-          type: map
-          description: Groovy Map, e.g. `[ id:'reference' ]`
-      - "*.paf":
-          type: file
-          description: Alignments, without bam_format
-          pattern: "*.paf"
   versions:
     - "versions.yml":
         type: file

@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "bwamem2_mem"
-description: Map one Illumina library, DNA or RNA, onto every assembly
+description: Map one Illumina library, DNA or RNA, onto a catalog
 keywords:
   - alignment
   - bam
@@ -29,7 +29,7 @@ input:
         pattern: "*.{fq,fastq}{,.gz}"
     - index:
         type: directory
-        description: bwa-mem2 index of the reference
+        description: bwa-mem2 index of the catalog
         pattern: "bwa_index"
 output:
   bam:

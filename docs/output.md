@@ -11,7 +11,7 @@ Every path below is relative to
 - [Gene catalog](#gene-catalog) — the non-redundant genes and the cluster of every gene
 - [Gene predictions](#gene-predictions) — every gene of every assembly
 - [Assemblies](#assemblies) — the renamed contigs
-- [Read counts](#read-counts) — every library on every contig and gene, with `--reads` only
+- [Read libraries](#read-libraries) — what became of the reads, with `--reads` only
 - [Database](#database) — every result in one DuckDB database
 - [Pipeline information](#pipeline-information)
 
@@ -37,14 +37,13 @@ Every path below is relative to
       named `<secondary_cluster>.<n>`, and the MAG that represents it. A MAG dereplicated alone is
       its own representative.
   - `final_contig2mag.tsv`: `contig, mag_id` for every contig of the final MAGs.
-  - with `--reads`:
-    - `final_mag_dna.tsv`: every final MAG × every DNA library: `mag_id, library, reads,
-      aligned_bases, mean_depth`. Its whole dRep cluster: the contigs of the final MAG and of its
-      `redundant` MAGs, and the stretches of other contigs linked to them; mean depth is over the
-      final MAG's genome size.
-    - `fine_group_dna.tsv`: the same for every finer group, named after its representative.
-    - `mag_dna_profile.tsv`: every input MAG × every DNA library, on its own contigs only (CoverM):
-      `mag_id, library, reads, mean, trimmed_mean, covered_fraction`.
+  - with `--reads`, the reads mapped on the final MAGs:
+    - `mag_dna_abundance.tsv`: final MAG × DNA library: `mag_id, library, covered_fraction, mean,
+      trimmed_mean, mean_per_gbp, trimmed_mean_per_gbp`. CoverM depths, the last two divided by the
+      gigabases of the library.
+    - `mag_gene_expression.tsv`: gene of a final MAG × RNA library: `mag_id, gene, representative,
+      library, reads, tpm`. `representative` is the catalog gene it belongs to: its rows tell which
+      of its MAGs turns it up or down. TPM is among the genes of the MAG. Rows with no read are left out.
 - `mags/drep/`
   - `Cdb.csv`, `Ndb.csv`, `Sdb.csv`, `Wdb.csv`, `Widb.csv`, `genomeInformation.csv`: dRep's
     clusters, secondary (skani) comparisons, scores, winners, winner details and genome
@@ -66,28 +65,25 @@ Every path below is relative to
       empty for an unbinned contig.
     - `member_mag_status`: `final`, `redundant`, `low_quality` (the status of its MAG, see
       `mags_summary.tsv`) or `unbinned`.
+    - `final_mag`: who carries the gene: the final MAG, empty for a contig outside the MAGs. See
+      [Who carries a gene](./usage.md#who-carries-a-gene).
     - `step`: `mag_cluster` (a final-MAG gene, clustered with the other final-MAG genes),
-      `mag_assigned` (another gene, absorbed by a final-MAG representative) or `de_novo` (clustered
-      with the genes no final-MAG representative took).
-  - with `--reads`:
-    - `gene_expression.tsv`: catalog gene × RNA library: `representative, library, reads, tpm`, the
-      fragments of every copy of the gene added up, TPM on the representative's length. Rows with
-      no fragment are left out.
-    - `gene_dna_abundance.tsv`: catalog gene × DNA library: `representative, library,
-      mean_per_gbp, trimmed_mean_per_gbp`. Every copy of the gene takes the CoverM mean and
-      trimmed mean depth of its contig, divided by the gigabases of the library
-      (`library_bases / 1e9`); the copies add up. Rows with no depth are left out.
-    - `gene_rna_counts.tsv`: every gene copy × RNA library: `gene, library, reads`, one count per
-      fragment split between the genes it overlaps. Rows with no fragment are left out.
+      `mag_assigned` (another gene, absorbed by a final-MAG representative) or `de_novo` (a gene no
+      final-MAG representative took, clustered with the others left).
   - `gene_catalog_stats.tsv`: number of genes, final-MAG genes, representatives, final-MAG
-    representatives, genes absorbed by final-MAG representatives and de novo clusters; number of
-    final-MAG contigs, and of final-MAG contigs with at least one gene in the catalog gff.
+    representatives, genes absorbed by final-MAG representatives, de novo clusters, final-MAG contigs,
+    and final-MAG contigs with at least one gene in the catalog gff.
+  - with `--reads`, the reads mapped on the catalog:
+    - `gene_dna_abundance.tsv`: catalog gene × DNA library: `representative, library, mean,
+      trimmed_mean, mean_per_gbp, trimmed_mean_per_gbp`. Rows with no depth are left out.
+    - `gene_expression.tsv`: catalog gene × RNA library: `representative, library, reads, tpm`. Rows
+      with no read are left out.
 
 </details>
 
-Every gene of a final MAG has a final-MAG gene as representative: the pipeline stops before
-publishing the catalog otherwise. Final-MAG genes can represent each other, so a final-MAG contig
-can have genes in `gene_clusters.tsv` that are not in the catalog files. See the forcing rule in
+Every gene of a final MAG has a final-MAG gene as representative: the pipeline stops before publishing
+the catalog otherwise. Final-MAG genes can represent each other, so a final-MAG contig can have genes
+in `gene_clusters.tsv` that are not in the catalog files. See the forcing rule in
 [usage](./usage.md#the-forcing-rule).
 
 ### Gene predictions
@@ -113,33 +109,23 @@ can have genes in `gene_clusters.tsv` that are not in the catalog files. See the
 
 </details>
 
-### Read counts
+### Read libraries
 
 <details markdown="1">
 <summary>Output files</summary>
 
-- `coverage/`, with `--reads` only
-  - `libraries.tsv`: `library, sample, molecule, platform, layout, strandedness`, then the reads of
-    the library, mates counted separately: `input_reads` (in its FastQ files), `rrna_reads` (removed
-    by SortMeRNA before mapping, RNA only), `primary_reads` and `primary_mapped` (samtools
-    flagstat); for DNA, `library_bases` (the bases of every read that reached the mapper, mapped
-    or not, samtools stats `total length`); and for RNA, `assigned` and `unassigned_no_features` (featureCounts fragments;
-    `unassigned_no_features` is mostly the tRNA, the rRNA left and the intergenic).
-  - `contig_dna_counts.tsv`: every contig × DNA library: `contig, library, reads, aligned_bases,
-    covered_bases`. Rows with nothing are left out.
-  - `contig_dna_profile.tsv`: every contig × DNA library: `contig, library, mean, trimmed_mean`,
-    CoverM depth with its defaults (75 bp left out at each end; the trimmed mean drops the 5% least
-    and most covered positions). Rows with no depth are left out.
-  - `contig_links.tsv`: `link_id, contig, start, end, mag_id, identity, aligned_length`: the
-    stretches of unbinned or low-quality contigs counted as part of a MAG (`start` 0-based, `end`
-    exclusive; `link_id` is `contig:start+1-end`).
-  - `link_dna_counts.tsv`: the same counts as `contig_dna_counts.tsv`, on every link.
-- `mapping/`, with `--save_bams`
-  - `<library>.bam`, `<library>.bam.bai`: the library mapped onto every assembly.
+- `mapping/`, with `--reads` only
+  - `libraries.tsv`: `library, sample, molecule, platform, layout, strandedness`, then, in reads (mates
+    counted separately): `input_reads` (in its FastQ files), `rrna_reads` (removed by SortMeRNA before
+    mapping, RNA only), `library_bases` (bases of the reads left), `mapped_mags` and `mapped_genes`
+    (mapped on each catalog), and for RNA `assigned_mags` and `assigned_genes` (fragments on a gene).
+- `mapping/mags/` and `mapping/genes/`, with `--save_bams`
+  - `<library>.bam`, `<library>.bam.bai`: the library on the final MAGs, only the reads that count, and
+    on the gene catalog, every read.
 
 </details>
 
-How the libraries are mapped and counted, and what that cannot tell: see
+The counts are next to the MAGs (`mags/`) and the genes (`genes/`). How they are made: see
 [Read libraries](./usage.md#read-libraries).
 
 ### Database

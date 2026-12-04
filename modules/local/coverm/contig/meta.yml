@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
 name: "coverm_contig"
-description: Mean and trimmed mean depth of every contig in every DNA library
+description: Mean and trimmed mean depth of every sequence of the gene catalog in every DNA library
 keywords:
   - coverage
   - contig
@@ -16,7 +16,7 @@ tools:
 input:
   - - meta:
         type: map
-        description: Groovy Map, e.g. `[ id:'contigs' ]`
+        description: Groovy Map, e.g. `[ id:'genes' ]`
     - bams:
         type: file
         description: Sorted alignments of every DNA library, named `<library>.bam`
@@ -29,10 +29,10 @@ output:
   stats:
     - - meta:
           type: map
-          description: Groovy Map, e.g. `[ id:'contigs' ]`
+          description: Groovy Map, e.g. `[ id:'genes' ]`
       - "coverm_contig.tsv":
           type: file
-          description: Mean and trimmed mean depth of every contig, one pair of columns per library
+          description: Mean and trimmed mean depth of every gene, one pair of columns per library
           pattern: "coverm_contig.tsv"
   versions:
     - "versions.yml":

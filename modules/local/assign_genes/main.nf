@@ -8,21 +8,21 @@ process ASSIGN_GENES {
     container "docker.io/dsamoht/bio-utils@sha256:f0cad0d32d8d8fac7bb971736f158200cf19b4817dd796bd9d76240a054bacf2"
 
     input:
-    tuple val(meta), path(proteins, stageAs: 'proteins/*')
+    tuple val(meta), path(genes, stageAs: 'genes/*')
     path(hits)
 
     output:
     tuple val(meta), path("assigned.tsv")  , emit: assigned
-    tuple val(meta), path("unassigned.faa"), emit: unassigned
+    tuple val(meta), path("unassigned.fna"), emit: unassigned
     path "versions.yml"                    , emit: versions
 
     script:
     // `hits` is empty when there was no final-MAG representative to search against, and
-    // `proteins` when every gene of the run sits on a final-MAG contig
+    // `genes` when every gene of the run sits on a final-MAG contig
     def hits_args = hits ? "--hits ${hits}" : ''
-    def proteins_args = proteins ? "proteins/*" : ''
+    def genes_args = genes ? "genes/*" : ''
     """
-    assign_genes.py ${hits_args} ${proteins_args}
+    assign_genes.py ${hits_args} ${genes_args}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
